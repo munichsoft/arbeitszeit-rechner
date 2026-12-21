@@ -28,9 +28,12 @@ interface AddProjectModalProps {
   visible: boolean;
   project?: Project | null;
   onClose: () => void;
+  onCreated?: (project: Project) => void;
 }
 
-export default function AddProjectModal({ visible, project, onClose }: AddProjectModalProps) {
+const DEFAULT_PROJECT_COLOR = PROJECT_COLORS[0] ?? '#2170E4';
+
+export default function AddProjectModal({ visible, project, onClose, onCreated }: AddProjectModalProps): React.JSX.Element {
   const t = useTranslation();
   const C = useThemeColors();
   const { addProject, updateProject, deleteProject } = useTimeStore();
@@ -40,7 +43,7 @@ export default function AddProjectModal({ visible, project, onClose }: AddProjec
   const [client, setClient] = useState(project?.client ?? '');
   const [rate, setRate] = useState(String(project?.hourlyRate ?? ''));
   const [billable, setBillable] = useState(project?.billable ?? true);
-  const [selectedColor, setSelectedColor] = useState(project?.color ?? PROJECT_COLORS[0]);
+  const [selectedColor, setSelectedColor] = useState(project?.color ?? DEFAULT_PROJECT_COLOR);
   const [selectedType, setSelectedType] = useState(0);
   const [targetHours, setTargetHours] = useState(String(project?.weeklyTargetHours ?? ''));
   const [workingDays, setWorkingDays] = useState<number[]>(project?.workingDays ?? []);
@@ -52,11 +55,11 @@ export default function AddProjectModal({ visible, project, onClose }: AddProjec
       setName(project.name); setClient(project.client);
       setRate(String(project.hourlyRate)); setBillable(project.billable);
       setSelectedColor(project.color);
-      setTargetHours(String(project.weeklyTargetHours ?? ''));
+      setTargetHours(String(project?.weeklyTargetHours ?? ''));
       setWorkingDays(project.workingDays ?? []);
       setStartDate(project.startDate ?? null);
     } else {
-      setName(''); setClient(''); setRate(''); setBillable(true); setSelectedColor(PROJECT_COLORS[0]);
+      setName(''); setClient(''); setRate(''); setBillable(true); setSelectedColor(DEFAULT_PROJECT_COLOR);
       setTargetHours(''); setWorkingDays([]); setStartDate(null);
     }
   }, [project, visible]);
@@ -71,8 +74,12 @@ export default function AddProjectModal({ visible, project, onClose }: AddProjec
       workingDays: workingDays.length > 0 ? workingDays : undefined,
       startDate: startDate ?? undefined,
     };
-    if (project) updateProject(project.id, data);
-    else addProject(data);
+    if (project) {
+      updateProject(project.id, data);
+    } else {
+      const created = addProject(data);
+      onCreated?.(created);
+    }
     onClose();
   };
 

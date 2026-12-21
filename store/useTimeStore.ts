@@ -51,7 +51,7 @@ interface TimeState {
   deleteEntry: (id: string) => void;
 
   // Project actions
-  addProject: (project: Omit<Project, 'id'>) => void;
+  addProject: (project: Omit<Project, 'id'>) => Project;
   updateProject: (id: string, updates: Partial<Project>) => void;
   deleteProject: (id: string) => void;
 
@@ -282,9 +282,11 @@ export const useTimeStore = create<TimeState>()(
       },
 
       addProject: (project) => {
+        const newProject: Project = { ...project, id: uid() };
         set(state => ({
-          projects: [...state.projects, { ...project, id: uid() }],
+          projects: [...state.projects, newProject],
         }));
+        return newProject;
       },
 
       updateProject: (id, updates) => {

@@ -8,10 +8,12 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { Spacing, Radius } from '../constants/spacing';
+import { DarkColors } from '../constants/colors';
 import { useTimeStore, type TimeEntry, type EntryType } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTranslation } from '../hooks/useTranslation';
 import { useThemeColors } from '../hooks/useThemeColors';
+import AddProjectModal from './AddProjectModal';
 
 interface EntryEditModalProps {
   visible: boolean;
@@ -22,7 +24,7 @@ interface EntryEditModalProps {
 
 type PickerMode = null | 'date' | 'start' | 'end';
 
-export default function EntryEditModal({ visible, entry, onClose, defaultDate }: EntryEditModalProps) {
+export default function EntryEditModal({ visible, entry, onClose, defaultDate }: EntryEditModalProps): React.JSX.Element {
   const t = useTranslation();
   const C = useThemeColors();
   const { projects, entries, addEntry, updateEntry, deleteEntry } = useTimeStore();
@@ -47,6 +49,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
   const [notes, setNotes] = React.useState(entry?.notes ?? '');
   const [billable, setBillable] = React.useState(entry?.billable ?? true);
   const [projectPickerOpen, setProjectPickerOpen] = React.useState(false);
+  const [addProjectVisible, setAddProjectVisible] = React.useState(false);
 
   // Picker state
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
@@ -63,6 +66,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
       setNotes(entry?.notes ?? '');
       setBillable(entry?.billable ?? true);
       setProjectPickerOpen(false);
+      setAddProjectVisible(false);
       setPickerMode(null);
     }
   }, [entry, visible, defaultDate]);
@@ -73,16 +77,16 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
     setPickerMode(mode);
   };
 
+  const applyDateOnly = (dt: Date, source: Date): Date => {
+    const out = new Date(dt);
+    out.setFullYear(source.getFullYear(), source.getMonth(), source.getDate());
+    return out;
+  };
+
   const confirmPicker = () => {
     if (pickerMode === 'date') {
-      // Apply date part only, keep time
-      const applyDate = (dt: Date) => {
-        const out = new Date(dt);
-        out.setFullYear(tempDate.getFullYear(), tempDate.getMonth(), tempDate.getDate());
-        return out;
-      };
-      setStartDt(applyDate(startDt));
-      setEndDt(applyDate(endDt));
+      setStartDt(applyDateOnly(startDt, tempDate));
+      setEndDt(applyDateOnly(endDt, tempDate));
     } else if (pickerMode === 'start') {
       setStartDt(tempDate);
     } else if (pickerMode === 'end') {
@@ -133,16 +137,11 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
   const endLabel = format(endDt, 'HH:mm');
 
   // Android: picker shows natively and calls onChange once
-  const onAndroidChange = (_: any, selected?: Date) => {
+  const onAndroidChange = (_event: unknown, selected?: Date): void => {
     if (!selected) { setPickerMode(null); return; }
     if (pickerMode === 'date') {
-      const applyDate = (dt: Date) => {
-        const out = new Date(dt);
-        out.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate());
-        return out;
-      };
-      setStartDt(applyDate(startDt));
-      setEndDt(applyDate(endDt));
+      setStartDt(applyDateOnly(startDt, selected));
+      setEndDt(applyDateOnly(endDt, selected));
     } else if (pickerMode === 'start') {
       setStartDt(selected);
     } else if (pickerMode === 'end') {
@@ -216,10 +215,17 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
 
             {/* Type picker */}
             {(() => {
+              const TYPE_LABELS: Record<EntryType, string> = {
+                work: t.type_work,
+                vacation: t.type_vacation,
+                sick: t.type_sick,
+                holiday: t.type_holiday,
+                school: t.type_school,
+              };
               const TYPES: { key: EntryType; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
                 { key: 'work',     icon: 'briefcase-outline',   color: C.actionBlue },
-                { key: 'vacation', icon: 'umbrella-outline',    color: '#F59E0B' },
-                { key: 'sick',     icon: 'thermometer-outline', color: '#EF4444' },
+                { key: 'vacation', icon: 'umbrella-outline',    color: C.warningAmber },
+                { key: 'sick',     icon: 'thermometer-outline', color: C.error },
                 { key: 'holiday',  icon: 'sparkles-outline',    color: '#8B5CF6' },
                 { key: 'school',   icon: 'school-outline',      color: '#3B82F6' },
               ];
@@ -243,7 +249,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
                         >
                           <Ionicons name={tp.icon} size={15} color={isSelected ? tp.color : C.onSurfaceVariant} />
                           <Text style={[styles.typeChipText, { color: isSelected ? tp.color : C.onSurfaceVariant }]}>
-                            {t[`type_${tp.key}` as keyof typeof t] as string}
+                            {TYPE_LABELS[tp.key]}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -308,11 +314,23 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
 
             {/* Job picker */}
             <View style={styles.field}>
-              <Text style={[styles.fieldLabel, { color: C.onSurface }]}>{t.assignment_employer}</Text>
+              <View style={styles.fieldLabelRow}>
+                <Text style={[styles.fieldLabel, { color: C.onSurface }]}>{t.assignment_employer}</Text>
+                <TouchableOpacity
+                  style={styles.inlineCreateBtn}
+                  onPress={() => { setProjectPickerOpen(false); setAddProjectVisible(true); }}
+                  hitSlop={8}
+                >
+                  <Ionicons name="add-circle-outline" size={15} color={C.actionBlue} />
+                  <Text style={[styles.inlineCreateText, { color: C.actionBlue }]}>{t.add_new_job_inline}</Text>
+                </TouchableOpacity>
+              </View>
               <TouchableOpacity style={[styles.inputRow, { borderColor: C.cardBorder, backgroundColor: C.surfaceContainerLow }]} onPress={() => setProjectPickerOpen(v => !v)}>
                 <Ionicons name="briefcase-outline" size={18} color={C.outline} style={styles.inputIcon} />
                 <Text style={[styles.inputText, { flex: 1, color: selectedProject ? C.onSurface : C.outline }]}>
-                  {selectedProject ? `${selectedProject.name} — ${selectedProject.client}` : t.select_job}
+                  {selectedProject
+                    ? (selectedProject.client ? `${selectedProject.name} — ${selectedProject.client}` : selectedProject.name)
+                    : (projects.length === 0 ? t.no_assignment : t.select_job)}
                 </Text>
                 <Ionicons name={projectPickerOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.outline} />
               </TouchableOpacity>
@@ -323,10 +341,27 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
                       style={[styles.pickerItem, { borderBottomColor: C.cardBorder }, p.id === selectedProjectId && { backgroundColor: C.surface }]}
                       onPress={() => { setSelectedProjectId(p.id); setProjectPickerOpen(false); }}>
                       <Text style={[styles.pickerItemText, { color: p.id === selectedProjectId ? C.actionBlue : C.onSurface }]}>
-                        {p.name} — {p.client}
+                        {p.client ? `${p.name} — ${p.client}` : p.name}
                       </Text>
                     </TouchableOpacity>
                   ))}
+                  <TouchableOpacity
+                    style={[styles.pickerItem, { borderBottomColor: C.cardBorder }]}
+                    onPress={() => { setSelectedProjectId(''); setProjectPickerOpen(false); }}
+                  >
+                    <Text style={[styles.pickerItemText, { color: selectedProjectId === '' ? C.actionBlue : C.onSurfaceVariant }]}>
+                      {t.no_assignment}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.pickerItem, styles.pickerAddItem, { borderBottomWidth: 0 }]}
+                    onPress={() => { setProjectPickerOpen(false); setAddProjectVisible(true); }}
+                  >
+                    <Ionicons name="add-circle-outline" size={16} color={C.actionBlue} />
+                    <Text style={[styles.pickerItemText, { color: C.actionBlue, fontFamily: 'Outfit_600SemiBold' }]}>
+                      {t.add_new_job_inline}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               )}
             </View>
@@ -377,7 +412,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
               locale={language === 'de' ? 'de-DE' : 'en-GB'}
               onChange={(_, d) => d && setTempDate(d)}
               style={styles.iosPickerControl}
-              themeVariant={C.background === '#0F1117' ? 'dark' : 'light'}
+              themeVariant={C.background === DarkColors.background ? 'dark' : 'light'}
             />
           </View>
         )}
@@ -398,10 +433,18 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
             <Text style={[styles.cancelText, { color: C.onSurface }]}>{t.cancel}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.saveBtn, { backgroundColor: C.actionBlue }]} onPress={handleSave}>
-            <Text style={styles.saveText}>{t.save_entry}</Text>
+            <Text style={[styles.saveText, { color: C.onPrimary }]}>{t.save_entry}</Text>
           </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
+        <AddProjectModal
+          visible={addProjectVisible}
+          onClose={() => setAddProjectVisible(false)}
+          onCreated={(created) => {
+            setSelectedProjectId(created.id);
+            setBillable(created.billable);
+          }}
+        />
       </SafeAreaView>
     </Modal>
   );
@@ -418,6 +461,9 @@ const styles = StyleSheet.create({
   formCard: { gap: Spacing.lg, paddingBottom: Spacing.xl },
   field: { gap: 4 },
   fieldLabel: { fontFamily: 'Outfit_500Medium', fontSize: 13 },
+  fieldLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.xs },
+  inlineCreateBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  inlineCreateText: { fontFamily: 'Outfit_600SemiBold', fontSize: 12 },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   typeChip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1.5, borderRadius: Radius.full, paddingHorizontal: Spacing.sm, paddingVertical: 7 },
   typeChipText: { fontFamily: 'Outfit_500Medium', fontSize: 12 },
@@ -428,6 +474,7 @@ const styles = StyleSheet.create({
   textarea: { minHeight: 88, alignItems: 'flex-start', paddingTop: Spacing.sm },
   pickerDropdown: { borderWidth: 1, borderRadius: Radius.lg, overflow: 'hidden', marginTop: -Spacing.xs },
   pickerItem: { padding: Spacing.sm, borderBottomWidth: 1 },
+  pickerAddItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pickerItemText: { fontFamily: 'Outfit_400Regular', fontSize: 14 },
   toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderRadius: Radius.lg, padding: Spacing.sm, minHeight: 64 },
   toggleLabel: { fontFamily: 'Outfit_500Medium', fontSize: 15 },

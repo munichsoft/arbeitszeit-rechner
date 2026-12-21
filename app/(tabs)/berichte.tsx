@@ -1,27 +1,36 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform,
+  TextInput, Switch, Alert, KeyboardAvoidingView,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { subMonths, startOfMonth, endOfMonth, startOfYear, format as dateFnsFormat } from 'date-fns';
+import { subMonths, startOfMonth, endOfMonth, startOfYear, endOfDay, format as dateFnsFormat } from 'date-fns';
 import { de, enUS } from 'date-fns/locale';
-import { Colors } from '../../constants/colors';
+import { Colors, DarkColors } from '../../constants/colors';
 import { Spacing, Radius, Shadow } from '../../constants/spacing';
 import { useTimeStore, getDurationHours } from '../../store/useTimeStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useThemeColors } from '../../hooks/useThemeColors';
 import { exportCSV, exportPDF } from '../../utils/exportHelpers';
-import { formatGermanDate, formatDuration } from '../../utils/formatTime';
+import { formatGermanDate } from '../../utils/formatTime';
+import {
+  countKnownProjectsInEntries,
+  filterEntriesInDateRange,
+  filterReportEntries,
+  formatDefaultReportName,
+  getUnassignedEntries,
+} from '../../utils/reportHelpers';
 import EmptyState from '../../components/EmptyState';
 import Svg, { Rect, G, Text as SvgText } from 'react-native-svg';
 
 type ExportFormat = 'pdf' | 'csv' | 'excel';
 type QuickRange = 'this_month' | 'last_month' | 'ytd';
+type ReportTab = 'overview' | 'create';
 
-export default function BerichteScreen() {
+export default function BerichteScreen(): React.JSX.Element {
   const t = useTranslation();
   const C = useThemeColors();
   const { entries, projects, getHoursForMonth } = useTimeStore();
@@ -30,68 +39,120 @@ export default function BerichteScreen() {
   const locale = language === 'de' ? de : enUS;
 
   const now = new Date();
-  const [startDate, setStartDate] = useState(startOfMonth(now));
-  const [endDate, setEndDate] = useState(endOfMonth(now));
-  const [quickRange, setQuickRange] = useState<QuickRange>('this_month');
-  const [selectedProjects, setSelectedProjects] = useState<Set<string>>(new Set(projects.map(p => p.id)));
+  const [startDate, setStartDate] = useState<Date>(() => startOfMonth(now));
+  const [endDate, setEndDate] = useState<Date>(() => endOfMonth(now));
+  const [quickRange, setQuickRange] = useState<QuickRange | null>('this_month');
+  const [excludedProjectIds, setExcludedProjectIds] = useState<Set<string>>(() => new Set());
+  const [includeUnassigned, setIncludeUnassigned] = useState<boolean>(true);
+  const [reportShowEarnings, setReportShowEarnings] = useState<boolean>(showEarnings);
+  const [reportName, setReportName] = useState<string>(() =>
+    formatDefaultReportName(language, startOfMonth(now), endOfMonth(now))
+  );
+  const [hasCustomReportName, setHasCustomReportName] = useState<boolean>(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('pdf');
-  const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'woche' | 'verlauf'>('woche');
+  const [loading, setLoading] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<ReportTab>('overview');
   const [datePickerTarget, setDatePickerTarget] = useState<'start' | 'end' | null>(null);
-  const [tempPickerDate, setTempPickerDate] = useState(new Date());
+  const [tempPickerDate, setTempPickerDate] = useState<Date>(() => new Date());
 
-  const applyRange = (range: QuickRange) => {
+  useEffect(() => {
+    setReportShowEarnings(showEarnings);
+  }, [showEarnings]);
+
+  useEffect(() => {
+    if (!hasCustomReportName) {
+      setReportName(formatDefaultReportName(language, startDate, endDate));
+    }
+  }, [hasCustomReportName, language, startDate, endDate]);
+
+  const applyRange = (range: QuickRange): void => {
     setQuickRange(range);
     const n = new Date();
-    if (range === 'this_month') { setStartDate(startOfMonth(n)); setEndDate(endOfMonth(n)); }
-    else if (range === 'last_month') { const lm = subMonths(n, 1); setStartDate(startOfMonth(lm)); setEndDate(endOfMonth(lm)); }
-    else { setStartDate(startOfYear(n)); setEndDate(n); }
+    if (range === 'this_month') {
+      setStartDate(startOfMonth(n));
+      setEndDate(endOfMonth(n));
+    } else if (range === 'last_month') {
+      const lm = subMonths(n, 1);
+      setStartDate(startOfMonth(lm));
+      setEndDate(endOfMonth(lm));
+    } else {
+      setStartDate(startOfYear(n));
+      setEndDate(endOfDay(n));
+    }
   };
 
-  const toggleProject = (id: string) => {
-    setSelectedProjects(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  const toggleProject = (id: string): void => {
+    setExcludedProjectIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
-  const openDatePicker = (target: 'start' | 'end') => {
+  const selectAllProjects = (): void => {
+    setExcludedProjectIds(new Set());
+    setIncludeUnassigned(true);
+  };
+
+  const openDatePicker = (target: 'start' | 'end'): void => {
     setTempPickerDate(target === 'start' ? startDate : endDate);
     setDatePickerTarget(target);
   };
 
-  const onAndroidDateChange = (_: any, selected?: Date) => {
-    if (!selected) { setDatePickerTarget(null); return; }
+  const onAndroidDateChange = (_event: unknown, selected?: Date): void => {
+    if (!selected) {
+      setDatePickerTarget(null);
+      return;
+    }
     if (datePickerTarget === 'start') setStartDate(selected);
     else setEndDate(selected);
-    setQuickRange(null as any);
+    setQuickRange(null);
     setDatePickerTarget(null);
   };
 
-  const confirmIosDate = () => {
+  const confirmIosDate = (): void => {
     if (datePickerTarget === 'start') setStartDate(tempPickerDate);
     else setEndDate(tempPickerDate);
-    setQuickRange(null as any);
+    setQuickRange(null);
     setDatePickerTarget(null);
   };
 
   // Entries in the selected date range, filtered by project selection (for Create Report tab)
-  const filteredEntries = useMemo(() =>
-    entries.filter(e => {
-      const d = new Date(e.startTime);
-      const inRange = d >= startDate && d <= endDate;
-      // If no projects exist yet, include all entries in range
-      if (projects.length === 0) return inRange;
-      return inRange && selectedProjects.has(e.projectId);
-    }), [entries, startDate, endDate, selectedProjects, projects.length]);
+  const filteredEntries = useMemo(
+    () =>
+      filterReportEntries(entries, {
+        startDate,
+        endDate,
+        projects,
+        excludedProjectIds,
+        includeUnassigned,
+      }),
+    [entries, startDate, endDate, projects, excludedProjectIds, includeUnassigned]
+  );
 
   // All entries in the date range regardless of project filter — used for Performance tab
-  const rangeEntries = useMemo(() =>
-    entries.filter(e => {
-      const d = new Date(e.startTime);
-      return d >= startDate && d <= endDate;
-    }), [entries, startDate, endDate]);
+  const rangeEntries = useMemo(
+    () => filterEntriesInDateRange(entries, startDate, endDate),
+    [entries, startDate, endDate]
+  );
+
+  const unassignedRangeEntries = useMemo(
+    () => getUnassignedEntries(rangeEntries, projects),
+    [rangeEntries, projects]
+  );
+  const unassignedRangeHours = useMemo(
+    () => unassignedRangeEntries.reduce((acc, e) => acc + getDurationHours(e), 0),
+    [unassignedRangeEntries]
+  );
+  const hasUnassignedInRange = unassignedRangeEntries.length > 0;
 
   const totalHours = rangeEntries.reduce((acc, e) => acc + getDurationHours(e), 0);
   const filteredTotalHours = filteredEntries.reduce((acc, e) => acc + getDurationHours(e), 0);
-  const uniqueProjects = new Set(filteredEntries.map(e => e.projectId)).size;
+  const uniqueProjects = useMemo(
+    () => countKnownProjectsInEntries(filteredEntries, projects),
+    [filteredEntries, projects]
+  );
   const dateRangeLabel = `${formatGermanDate(startDate)} – ${formatGermanDate(endDate)}`;
 
   // Bar data (last 7 days)
@@ -125,14 +186,27 @@ export default function BerichteScreen() {
   }, [entries, hourlyRate]);
   const maxMonthHours = Math.max(...monthlyData.map(m => m.hours), 1);
 
-  const handleExport = async () => {
+  const handleExport = async (): Promise<void> => {
     if (filteredEntries.length === 0) return;
     setLoading(true);
     try {
-      if (exportFormat === 'csv') await exportCSV(filteredEntries, projects, currencySymbol, hourlyRate);
-      else await exportPDF(filteredEntries, projects, currencySymbol, hourlyRate, dateRangeLabel);
-    } catch (e) { console.error('Export error', e); }
-    finally { setLoading(false); }
+      const exportOptions = {
+        reportName: reportName.trim() || formatDefaultReportName(language, startDate, endDate),
+        showEarnings: reportShowEarnings,
+        language,
+        userName,
+      };
+      if (exportFormat === 'csv') {
+        await exportCSV(filteredEntries, projects, currencySymbol, hourlyRate, exportOptions);
+      } else {
+        await exportPDF(filteredEntries, projects, currencySymbol, hourlyRate, dateRangeLabel, exportOptions);
+      }
+    } catch (e) {
+      console.error('Export error', e);
+      Alert.alert(t.export_error_title, t.export_error_msg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const RANGES: { key: QuickRange; label: string }[] = [
@@ -148,22 +222,23 @@ export default function BerichteScreen() {
         <View style={[styles.avatar, { backgroundColor: C.primaryContainer }]}><Text style={[styles.avatarText, { color: C.onPrimaryContainer }]}>{initials}</Text></View>
       </View>
 
-      {/* Tab: Übersicht | Bericht — 2 tabs */}
+      {/* Tab: Overview | Create Report — 2 tabs */}
       <View style={[styles.toggleRow, { borderColor: C.actionBlue }]}>
-        <TouchableOpacity style={[styles.toggleBtn, { backgroundColor: activeTab === 'woche' ? C.actionBlue : 'transparent' }]} onPress={() => setActiveTab('woche')}>
-          <Ionicons name="bar-chart-outline" size={15} color={activeTab === 'woche' ? '#fff' : C.actionBlue} />
-          <Text style={[styles.toggleText, { color: activeTab === 'woche' ? '#fff' : C.actionBlue }, activeTab === 'woche' && styles.toggleTextBold]}>Übersicht</Text>
+        <TouchableOpacity style={[styles.toggleBtn, { backgroundColor: activeTab === 'overview' ? C.actionBlue : 'transparent' }]} onPress={() => setActiveTab('overview')}>
+          <Ionicons name="bar-chart-outline" size={15} color={activeTab === 'overview' ? C.onPrimary : C.actionBlue} />
+          <Text style={[styles.toggleText, { color: activeTab === 'overview' ? C.onPrimary : C.actionBlue }, activeTab === 'overview' && styles.toggleTextBold]}>{t.nav_dashboard}</Text>
         </TouchableOpacity>
         <View style={{ width: 1.5, backgroundColor: C.actionBlue }} />
-        <TouchableOpacity style={[styles.toggleBtn, { backgroundColor: activeTab === 'verlauf' ? C.actionBlue : 'transparent' }]} onPress={() => setActiveTab('verlauf')}>
-          <Ionicons name="document-text-outline" size={15} color={activeTab === 'verlauf' ? '#fff' : C.actionBlue} />
-          <Text style={[styles.toggleText, { color: activeTab === 'verlauf' ? '#fff' : C.actionBlue }, activeTab === 'verlauf' && styles.toggleTextBold]}>{t.create_report}</Text>
+        <TouchableOpacity style={[styles.toggleBtn, { backgroundColor: activeTab === 'create' ? C.actionBlue : 'transparent' }]} onPress={() => setActiveTab('create')}>
+          <Ionicons name="document-text-outline" size={15} color={activeTab === 'create' ? C.onPrimary : C.actionBlue} />
+          <Text style={[styles.toggleText, { color: activeTab === 'create' ? C.onPrimary : C.actionBlue }, activeTab === 'create' && styles.toggleTextBold]}>{t.create_report}</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-        {activeTab === 'woche' ? (
+        {activeTab === 'overview' ? (
           <>
             {/* Stat cards */}
             <View style={styles.statRow}>
@@ -195,11 +270,11 @@ export default function BerichteScreen() {
                   return (
                     <G key={i}>
                       {/* Background Bar */}
-                      <Rect x={x} y={10} width={barWidth} height={maxH} rx={4} fill="#9CA3AF" opacity={C.background === '#0F1117' ? 0.4 : 0.7} />
+                      <Rect x={x} y={10} width={barWidth} height={maxH} rx={4} fill={C.outline} opacity={C.background === DarkColors.background ? 0.4 : 0.7} />
                       
                       {/* Foreground Bar */}
                       {barH > 0 && (
-                        <Rect x={x} y={10 + maxH - barH} width={barWidth} height={barH} rx={4} fill="#10B981" />
+                        <Rect x={x} y={10 + maxH - barH} width={barWidth} height={barH} rx={4} fill={C.actionBlue} />
                       )}
                       
                       {/* Hours Label */}
@@ -216,7 +291,7 @@ export default function BerichteScreen() {
                         textAnchor="middle" 
                         fontSize={13} 
                         fontFamily={b.isToday ? 'Outfit_700Bold' : 'Outfit_500Medium'} 
-                        fill={b.isToday ? '#10B981' : (b.isWeekend ? '#EF4444' : C.onSurfaceVariant)}
+                        fill={b.isToday ? C.actionBlue : (b.isWeekend ? C.error : C.onSurfaceVariant)}
                       >
                         {b.label}
                       </SvgText>
@@ -244,21 +319,34 @@ export default function BerichteScreen() {
                   </View>
                 )
               ) : (
-                projects.map(p => {
-                  const ph = rangeEntries.filter(e => e.projectId === p.id).reduce((acc, e) => acc + getDurationHours(e), 0);
-                  const pct = totalHours > 0 ? ph / totalHours : 0;
-                  return (
-                    <View key={p.id} style={styles.projectRow}>
+                <>
+                  {projects.map(p => {
+                    const ph = rangeEntries.filter(e => e.projectId === p.id).reduce((acc, e) => acc + getDurationHours(e), 0);
+                    const pct = totalHours > 0 ? ph / totalHours : 0;
+                    return (
+                      <View key={p.id} style={styles.projectRow}>
+                        <View style={styles.projectRowTop}>
+                          <Text style={[styles.projectRowName, { color: C.onSurface }]}>{p.name}</Text>
+                          <Text style={[styles.projectRowHours, { color: C.onSurfaceVariant }]}>{ph.toFixed(1)}h</Text>
+                        </View>
+                        <View style={[styles.progressTrack, { backgroundColor: C.surfaceContainerHighest }]}>
+                          <View style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: p.color }]} />
+                        </View>
+                      </View>
+                    );
+                  })}
+                  {hasUnassignedInRange && (
+                    <View style={styles.projectRow}>
                       <View style={styles.projectRowTop}>
-                        <Text style={[styles.projectRowName, { color: C.onSurface }]}>{p.name}</Text>
-                        <Text style={[styles.projectRowHours, { color: C.onSurfaceVariant }]}>{ph.toFixed(1)}h</Text>
+                        <Text style={[styles.projectRowName, { color: C.onSurface }]}>{t.no_assignment}</Text>
+                        <Text style={[styles.projectRowHours, { color: C.onSurfaceVariant }]}>{unassignedRangeHours.toFixed(1)}h</Text>
                       </View>
                       <View style={[styles.progressTrack, { backgroundColor: C.surfaceContainerHighest }]}>
-                        <View style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: p.color }]} />
+                        <View style={[styles.progressFill, { width: `${(totalHours > 0 ? unassignedRangeHours / totalHours : 0) * 100}%`, backgroundColor: C.outline }]} />
                       </View>
                     </View>
-                  );
-                })
+                  )}
+                </>
               )}
             </View>
 
@@ -275,7 +363,7 @@ export default function BerichteScreen() {
                   const min = Math.round((m.hours - h) * 60);
                   const hoursLabel = m.hours === 0 ? t.no_hours_this_month : `${h}h ${String(min).padStart(2, '0')}m`;
                   return (
-                    <View key={`${m.year}-${m.month}`} style={styles.monthRow}>
+                    <View key={`${m.year}-${m.month}`} style={[styles.monthRow, { borderBottomColor: C.cardBorder }]}>
                       <View style={styles.monthRowTop}>
                         <Text style={[styles.monthName, { color: isCurrentMonth ? C.actionBlue : C.onSurface }, isCurrentMonth && styles.monthNameCurrent]}>
                           {m.label}{isCurrentMonth ? ' ●' : ''}
@@ -335,7 +423,7 @@ export default function BerichteScreen() {
                       <Text style={[styles.iosPickerBtn, { color: C.actionBlue, fontFamily: 'Outfit_600SemiBold' }]}>OK</Text>
                     </TouchableOpacity>
                   </View>
-                  <DateTimePicker value={tempPickerDate} mode="date" display="spinner" onChange={(_, d) => d && setTempPickerDate(d)} style={{ width: '100%' }} themeVariant={C.background === '#0F1117' ? 'dark' : 'light'} />
+                  <DateTimePicker value={tempPickerDate} mode="date" display="spinner" onChange={(_, d) => d && setTempPickerDate(d)} style={{ width: '100%' }} themeVariant={C.background === DarkColors.background ? 'dark' : 'light'} />
                 </View>
               )}
             </View>
@@ -344,22 +432,36 @@ export default function BerichteScreen() {
             <View style={[styles.card, { backgroundColor: C.surface, borderColor: C.cardBorder }]}>
               <View style={styles.cardHeaderRow}>
                 <Text style={[styles.cardLabel, { color: C.onSurface }]}>{t.include_jobs}</Text>
-                <TouchableOpacity onPress={() => setSelectedProjects(new Set(projects.map(p => p.id)))}>
+                <TouchableOpacity onPress={selectAllProjects}>
                   <Text style={[styles.selectAll, { color: C.actionBlue }]}>{t.select_all}</Text>
                 </TouchableOpacity>
               </View>
-              {projects.length === 0
-                ? <Text style={[styles.noProjects, { color: C.onSurfaceVariant }]}>Noch keine Aufträge / No jobs yet</Text>
-                : projects.map(p => (
-                  <TouchableOpacity key={p.id} style={styles.checkRow} onPress={() => toggleProject(p.id)}>
-                    <View style={[styles.checkbox, { borderColor: C.outline }, selectedProjects.has(p.id) && { backgroundColor: C.actionBlue, borderColor: C.actionBlue }]}>
-                      {selectedProjects.has(p.id) && <Ionicons name="checkmark" size={14} color="#fff" />}
-                    </View>
-                    <Text style={[styles.checkLabel, { color: C.onSurface }]}>{p.name}</Text>
-                    <Text style={[styles.checkSub, { color: C.onSurfaceVariant }]}>{p.client}</Text>
-                  </TouchableOpacity>
-                ))
-              }
+              {projects.length === 0 && !hasUnassignedInRange ? (
+                <Text style={[styles.noProjects, { color: C.onSurfaceVariant }]}>{t.empty_jobs_short}</Text>
+              ) : (
+                <>
+                  {projects.map(p => {
+                    const checked = !excludedProjectIds.has(p.id);
+                    return (
+                      <TouchableOpacity key={p.id} style={styles.checkRow} onPress={() => toggleProject(p.id)}>
+                        <View style={[styles.checkbox, { borderColor: C.outline }, checked && { backgroundColor: C.actionBlue, borderColor: C.actionBlue }]}>
+                          {checked && <Ionicons name="checkmark" size={14} color={C.onPrimary} />}
+                        </View>
+                        <Text style={[styles.checkLabel, { color: C.onSurface }]}>{p.name}</Text>
+                        <Text style={[styles.checkSub, { color: C.onSurfaceVariant }]}>{p.client}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {hasUnassignedInRange && (
+                    <TouchableOpacity style={styles.checkRow} onPress={() => setIncludeUnassigned(v => !v)}>
+                      <View style={[styles.checkbox, { borderColor: C.outline }, includeUnassigned && { backgroundColor: C.actionBlue, borderColor: C.actionBlue }]}>
+                        {includeUnassigned && <Ionicons name="checkmark" size={14} color={C.onPrimary} />}
+                      </View>
+                      <Text style={[styles.checkLabel, { color: C.onSurface }]}>{t.no_assignment}</Text>
+                    </TouchableOpacity>
+                  )}
+                </>
+              )}
             </View>
 
             {/* Format */}
@@ -379,6 +481,46 @@ export default function BerichteScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+              <View style={[styles.optionToggleRow, { borderTopColor: C.cardBorder }]}>
+                <Text style={[styles.optionToggleLabel, { color: C.onSurface }]}>{t.include_earnings_report}</Text>
+                <Switch
+                  value={reportShowEarnings}
+                  onValueChange={setReportShowEarnings}
+                  trackColor={{ false: C.surfaceContainerHighest, true: C.actionBlue }}
+                  thumbColor={C.surface}
+                />
+              </View>
+            </View>
+
+            {/* Report Name */}
+            <View style={[styles.card, { backgroundColor: C.surface, borderColor: C.cardBorder }]}>
+              <Text style={[styles.cardLabel, { color: C.onSurface }]}>{t.report_name_label}</Text>
+              <View style={[styles.nameInputRow, { borderColor: C.cardBorder, backgroundColor: C.surfaceContainerLow }]}>
+                <Ionicons name="create-outline" size={18} color={C.outline} />
+                <TextInput
+                  style={[styles.nameInput, { color: C.onSurface }]}
+                  value={reportName}
+                  onChangeText={text => {
+                    setHasCustomReportName(true);
+                    setReportName(text);
+                  }}
+                  placeholder={t.report_name_placeholder}
+                  placeholderTextColor={C.outline}
+                  returnKeyType="done"
+                />
+                {hasCustomReportName && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setHasCustomReportName(false);
+                      setReportName(formatDefaultReportName(language, startDate, endDate));
+                    }}
+                    hitSlop={10}
+                  >
+                    <Ionicons name="refresh-outline" size={18} color={C.outline} />
+                  </TouchableOpacity>
+                )}
+              </View>
+              <Text style={[styles.nameHint, { color: C.onSurfaceVariant }]}>{t.report_name_hint}</Text>
             </View>
 
             {/* Summary + Export button */}
@@ -388,11 +530,11 @@ export default function BerichteScreen() {
               <View style={styles.summaryItem}><Text style={[styles.summaryNum, { color: C.actionBlue }]}>{filteredTotalHours.toFixed(1)}</Text><Text style={[styles.summaryLbl, { color: C.onSurfaceVariant }]}>{t.hours_count}</Text></View>
             </View>
 
-            <TouchableOpacity style={[styles.exportBtn, filteredEntries.length === 0 && styles.exportBtnDisabled]} onPress={handleExport} disabled={loading || filteredEntries.length === 0}>
-              {loading ? <ActivityIndicator color="#fff" /> : (
+            <TouchableOpacity style={[styles.exportBtn, { backgroundColor: C.actionBlue }, filteredEntries.length === 0 && styles.exportBtnDisabled]} onPress={handleExport} disabled={loading || filteredEntries.length === 0}>
+              {loading ? <ActivityIndicator color={C.onPrimary} /> : (
                 <>
-                  <Ionicons name="download-outline" size={22} color="#fff" />
-                  <Text style={styles.exportBtnText}>{t.generate_report}</Text>
+                  <Ionicons name="download-outline" size={22} color={C.onPrimary} />
+                  <Text style={[styles.exportBtnText, { color: C.onPrimary }]}>{t.generate_report}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -401,6 +543,7 @@ export default function BerichteScreen() {
 
         <View style={{ height: 100 }} />
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -474,4 +617,9 @@ const styles = StyleSheet.create({
   iosPickerInner: { marginTop: Spacing.sm, borderTopWidth: 1 },
   iosPickerHeader: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs },
   iosPickerBtn: { fontFamily: 'Outfit_500Medium', fontSize: 15, paddingHorizontal: 4, paddingVertical: 4 },
+  optionToggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm, marginTop: Spacing.xs },
+  optionToggleLabel: { fontFamily: 'Outfit_500Medium', fontSize: 14 },
+  nameInputRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs + 2, minHeight: 48 },
+  nameInput: { flex: 1, fontFamily: 'Outfit_400Regular', fontSize: 14 },
+  nameHint: { fontFamily: 'Outfit_400Regular', fontSize: 12 },
 });
