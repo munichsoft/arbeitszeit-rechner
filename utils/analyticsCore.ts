@@ -11,6 +11,13 @@ import type { Language } from './i18n';
 export type ReviewPromptTrigger = 'report_exported' | 'shift_milestone';
 export type EmptyAnalyticsPayload = Record<never, never>;
 
+export type AppLogMessage =
+  | 'analytics initialized'
+  | 'backup export completed'
+  | 'backup export failed'
+  | 'backup import completed'
+  | 'backup import rejected as invalid';
+
 export interface AnalyticsEventPayloadMap {
   app_opened: {
     language: Language;
@@ -64,19 +71,41 @@ const EVENT_PROPERTY_ALLOWLIST: {
   app_shared: ['source'],
 };
 
-/**
- * Strips any unapproved keys, nested objects, non-finite numbers, and blank
- * strings so only safe allowlisted primitive properties are emitted.
- */
-export function sanitizeAnalyticsProps(
-  event: AnalyticsEvent,
+const ALLOWED_LOG_ATTRIBUTES: readonly string[] = ['opt_in'];
+
+const STRIPPED_SDK_PROPERTY_KEYS: readonly string[] = [
+  '$device_name',
+  '$device_manufacturer',
+  '$device_model',
+  '$locale',
+  '$timezone',
+  '$exception_steps',
+];
+
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function scrubExceptionList(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.map(item => {
+    if (!isPlainRecord(item) || typeof item.value !== 'string') return item;
+    return {
+      ...item,
+      value: item.value.replace(EMAIL_PATTERN, '[redacted]'),
+    };
+  });
+}
+
+function pickAllowedPrimitives(
+  allowedKeys: readonly string[],
   rawProps?: Record<string, unknown>
 ): AnalyticsProperties {
   if (!rawProps) return {};
 
-  const allowedKeys = EVENT_PROPERTY_ALLOWLIST[event];
   const cleaned: AnalyticsProperties = {};
-
   for (const key of allowedKeys) {
     if (!Object.prototype.hasOwnProperty.call(rawProps, key)) continue;
     const value = rawProps[key];
@@ -96,6 +125,51 @@ export function sanitizeAnalyticsProps(
   }
 
   return cleaned;
+}
+
+/**
+ * Strips any unapproved keys, nested objects, non-finite numbers, and blank
+ * strings so only safe allowlisted primitive properties are emitted.
+ */
+export function sanitizeAnalyticsProps(
+  event: AnalyticsEvent,
+  rawProps?: Record<string, unknown>
+): AnalyticsProperties {
+  return pickAllowedPrimitives(EVENT_PROPERTY_ALLOWLIST[event], rawProps);
+}
+
+/**
+ * Allowlists primitive diagnostic log attributes so PII or backup file contents
+ * cannot leak through structured logger calls.
+ */
+export function sanitizeLogAttributes(
+  rawAttrs?: Record<string, unknown>
+): AnalyticsProperties {
+  return pickAllowedPrimitives(ALLOWED_LOG_ATTRIBUTES, rawAttrs);
+}
+
+/**
+ * Final outbound telemetry gate used by PostHog `before_send`. Drops all events
+ * (including autocaptured `$exception` payloads) when analytics are disabled,
+ * and scrubs device/locale/breadcrumb keys plus emails inside `$exception_list`.
+ */
+export function filterBeforeSendEvent<
+  T extends { event: string; properties?: Record<string, unknown> }
+>(event: T, isEnabled: boolean): T | null {
+  if (!isEnabled) return null;
+  if (!event.properties) return event;
+
+  const nextProperties: Record<string, unknown> = { ...event.properties };
+  for (const key of STRIPPED_SDK_PROPERTY_KEYS) {
+    delete nextProperties[key];
+  }
+  if (Object.prototype.hasOwnProperty.call(nextProperties, '$exception_list')) {
+    nextProperties.$exception_list = scrubExceptionList(nextProperties.$exception_list);
+  }
+
+  const clone = { ...event };
+  clone.properties = nextProperties as T['properties'];
+  return clone;
 }
 
 export interface AnalyticsTrackerDeps {

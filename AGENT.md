@@ -130,9 +130,9 @@ arbeitszeit-rechner/
 │                                    # pay, workingDays, jobStartDate, enableTimer, reminder, analytics/review state
 │
 ├── utils/
-│   ├── analytics.ts                 # Lazy PostHog EU runtime client (`eu.i.posthog.com`), no-op when key unset
-│   ├── analyticsCore.ts             # Pure PII-stripping property allowlist (`sanitizeAnalyticsProps`) & tracker
-│   ├── analyticsCore.test.ts        # Node unit tests for analytics allowlisting and fail-safe tracking
+│   ├── analytics.ts                 # Lazy PostHog EU runtime client (`eu.i.posthog.com`), crash & log capture, no-op when key unset
+│   ├── analyticsCore.ts             # Pure PII-stripping property/log allowlists (`sanitizeAnalyticsProps`, `sanitizeLogAttributes`, `filterBeforeSendEvent`) & tracker
+│   ├── analyticsCore.test.ts        # Node unit tests for analytics/log allowlisting, `before_send` filtering, and fail-safe tracking
 │   ├── backupHelpers.ts             # Full JSON backup export & validated restore (expo-document-picker)
 │   ├── exportHelpers.ts             # File-system rename/export wrappers (expo-file-system/legacy, expo-print, expo-sharing)
 │   ├── formatTime.ts                # HH:MM:SS, duration formatting, German dates, earnings, weekday helpers
@@ -153,6 +153,7 @@ arbeitszeit-rechner/
 ├── app.json                         # Expo app configuration & plugins
 ├── eas.json                         # EAS build & submit profiles
 ├── package.json                     # Dependencies & npm scripts (`start`, `android`, `ios`, `web`, `test`)
+├── posthog.json                     # PostHog CLI metadata (`eu.posthog.com`, project `411321`)
 ├── tsconfig.json                    # Extends expo/tsconfig.base with `strict: true`
 ├── .npmrc                           # Public npm registry + legacy-peer-deps=true
 ├── .ruby-version                    # Ruby 3.2.10
@@ -310,8 +311,8 @@ Implemented in `utils/germanLaborLaw.ts` (`runAllChecks`):
 - Automatically re-evaluates on app startup and whenever `useTimeStore` entry count changes (`app/_layout.tsx`), and skips scheduling on `Platform.OS === 'web'`.
 
 ### 7. Anonymous Product Analytics & Growth Levers (`utils/analyticsCore.ts`, `utils/analytics.ts`, `utils/growthHelpers.ts`, `utils/storeReview.ts`)
-- **PostHog EU Cloud:** Configured lazily via `EXPO_PUBLIC_POSTHOG_API_KEY` (and optional `EXPO_PUBLIC_POSTHOG_HOST`, defaulting to `https://eu.i.posthog.com`) with `personProfiles: 'never'`, `disableGeoip: true`, `enableSessionReplay: false`, `disableSurveys: true`, `disableRemoteFeatureFlags: true`. Safely no-ops when the env key is unset; keep `.env` secrets out of git (use `.env.example` as template).
-- **Strict Zero-PII Allowlist:** All telemetry passes through `sanitizeAnalyticsProps()` in `utils/analyticsCore.ts`. Never send `notes`, `userName`, `userEmail`, `hourlyRate`, `client`/job names, timestamps, or earnings. Always honor Settings' `analyticsEnabled` opt-out switch (`syncAnalyticsOptIn`).
+- **PostHog EU Cloud:** Configured lazily via `EXPO_PUBLIC_POSTHOG_API_KEY` (and optional `EXPO_PUBLIC_POSTHOG_HOST`, defaulting to `https://eu.i.posthog.com`, plus `posthog.json` metadata for project `411321`) with `personProfiles: 'never'`, `disableGeoip: true`, `enableSessionReplay: false`, `disableSurveys: true`, `disableRemoteFeatureFlags: true`, `captureAppLifecycleEvents: false`, `setDefaultPersonProperties: false`, uncaught JS/Promise `errorTracking` (`exceptionSteps: { enabled: false }`), and SDK `logs` (`logAppEvent`). Safely no-ops (with a quiet `__DEV__` warning) when the env key is unset; keep `.env` secrets out of git (use `.env.example` as template).
+- **Strict Zero-PII Allowlist & Outbound Gate:** All telemetry passes through `sanitizeAnalyticsProps()`, log attributes pass through `sanitizeLogAttributes()`, and all PostHog events/exceptions pass through `before_send` (`filterBeforeSendEvent()`) in `utils/analyticsCore.ts`. Never send `notes`, `userName`, `userEmail`, `hourlyRate`, `client`/job names, timestamps, backup file contents, or earnings. Always honor Settings' `analyticsEnabled` opt-out switch (`syncAnalyticsOptIn`).
 - **Growth Levers & Privacy Policy Sync:** Keep `shouldPromptForReview()` milestone gating (`>= 2` completed exports or `>= 5` completed shifts, 60-day cooldown, max 3 prompts) and Settings' 1-tap `Share App` CTA intact. Update `privacy-policy.html` and `store_publishing_assets.md` Data Safety answers whenever collected telemetry properties change.
 
 ---

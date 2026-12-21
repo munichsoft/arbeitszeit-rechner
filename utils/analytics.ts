@@ -2,10 +2,13 @@ import PostHog from 'posthog-react-native';
 import type { PostHogEventProperties } from '@posthog/core';
 import {
   createAnalyticsTracker,
+  filterBeforeSendEvent,
+  sanitizeLogAttributes,
   type AnalyticsEvent,
   type AnalyticsEventPayloadMap,
   type AnalyticsProperties,
   type AnalyticsTracker,
+  type AppLogMessage,
 } from './analyticsCore';
 
 const DEFAULT_POSTHOG_EU_HOST = 'https://eu.i.posthog.com';
@@ -45,10 +48,15 @@ function getOrCreateClient(optIn: boolean): PostHog | null {
     disableRemoteFeatureFlags: true,
     captureAppLifecycleEvents: false,
     setDefaultPersonProperties: false,
+    before_send: event =>
+      filterBeforeSendEvent(event, analyticsInitialized && analyticsOptIn),
     errorTracking: {
       autocapture: {
         uncaughtExceptions: true,
         unhandledRejections: true,
+      },
+      exceptionSteps: {
+        enabled: false,
       },
     },
     customAppProperties: properties => ({
@@ -62,6 +70,7 @@ function getOrCreateClient(optIn: boolean): PostHog | null {
     logs: {
       serviceName: 'arbeitszeit-rechner',
       environment: __DEV__ ? 'development' : 'production',
+      beforeSend: record => (!analyticsInitialized || !analyticsOptIn ? null : record),
     },
   });
 
@@ -93,9 +102,9 @@ const tracker: AnalyticsTracker = createAnalyticsTracker({
 export async function initAnalytics(optIn = true): Promise<void> {
   analyticsOptIn = optIn;
   analyticsInitialized = true;
-  if (__DEV__ && !getPostHogConfig()) {
-    console.error(
-      'EXPO_PUBLIC_POSTHOG_API_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once EXPO_PUBLIC_POSTHOG_API_KEY is configured'
+  if (__DEV__ && optIn && !getPostHogConfig()) {
+    console.warn(
+      '[Analytics] EXPO_PUBLIC_POSTHOG_API_KEY is not set; PostHog telemetry, error tracking, and logs are disabled in this session.'
     );
   }
   try {
@@ -109,32 +118,34 @@ export async function initAnalytics(optIn = true): Promise<void> {
 }
 
 /**
- * Applies user opt-in / opt-out preference immediately and notifies PostHog SDK if active.
+ * Applies user opt-in / opt-out preference immediately, creating the client if
+ * analytics are re-enabled mid-session after starting opted out.
  */
 export async function syncAnalyticsOptIn(enabled: boolean): Promise<void> {
   analyticsOptIn = enabled;
   analyticsInitialized = true;
   try {
-    if (!posthogClient) return;
-    await applySdkConsent(posthogClient, enabled);
+    const client = enabled ? getOrCreateClient(true) : posthogClient;
+    if (!client) return;
+    await applySdkConsent(client, enabled);
   } catch {
     // Ignore SDK opt-in/out errors cleanly
   }
 }
 
 /**
- * Sends a purpose-written log line to PostHog Logs through the SDK's own logger.
- * Only lines emitted via this helper are exported; the app's other console output is not.
- * Never pass user data, file contents or secrets in `attributes`.
+ * Sends a constrained, purpose-written log line to PostHog Logs through the SDK logger.
+ * Only enumerated status messages are allowed; user data and file contents are stripped.
  */
 export function logAppEvent(
   level: 'info' | 'warn' | 'error',
-  message: string,
+  message: AppLogMessage,
   attributes?: Record<string, string | number | boolean>
 ): void {
-  if (!analyticsOptIn || !posthogClient) return;
+  if (!analyticsInitialized || !analyticsOptIn || !posthogClient) return;
   try {
-    posthogClient.logger[level](message, attributes);
+    const safeAttributes = attributes ? sanitizeLogAttributes(attributes) : undefined;
+    posthogClient.logger[level](message, safeAttributes);
   } catch {
     // Logging must never interrupt the app
   }

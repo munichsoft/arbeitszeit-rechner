@@ -3,6 +3,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { syncAnalyticsOptIn } from './analytics';
 import { format } from 'date-fns';
 
 interface BackupData {
@@ -122,6 +123,8 @@ export async function importBackup(): Promise<boolean> {
       activePauseStart: backup.timeStore.activePauseStart || null,
     });
 
+    const nextAnalyticsEnabled = backup.settingsStore.analyticsEnabled !== false;
+
     // Update settings store
     useSettingsStore.setState({
       language: backup.settingsStore.language,
@@ -140,7 +143,7 @@ export async function importBackup(): Promise<boolean> {
       workingDays: backup.settingsStore.workingDays || [1, 2, 3, 4, 5],
       reminderEnabled: !!backup.settingsStore.reminderEnabled,
       reminderTime: backup.settingsStore.reminderTime || '20:00',
-      analyticsEnabled: backup.settingsStore.analyticsEnabled !== false,
+      analyticsEnabled: nextAnalyticsEnabled,
       reportExportCount:
         typeof backup.settingsStore.reportExportCount === 'number'
           ? backup.settingsStore.reportExportCount
@@ -151,6 +154,8 @@ export async function importBackup(): Promise<boolean> {
           : 0,
       lastReviewPromptAt: backup.settingsStore.lastReviewPromptAt ?? null,
     });
+
+    await syncAnalyticsOptIn(nextAnalyticsEnabled);
 
     return true;
   } catch (error) {

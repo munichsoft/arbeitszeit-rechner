@@ -15,7 +15,7 @@ import { useThemeColors } from '../../hooks/useThemeColors';
 import { exportCSV } from '../../utils/exportHelpers';
 import { exportBackup, importBackup } from '../../utils/backupHelpers';
 import { scheduleDailyReminder, requestNotificationPermissions } from '../../utils/notificationHelpers';
-import { logAppEvent, syncAnalyticsOptIn, trackEvent } from '../../utils/analytics';
+import { logAppEvent, trackEvent } from '../../utils/analytics';
 import { buildShareAppPayload, PLAY_STORE_URL } from '../../utils/growthHelpers';
 import ProjectCard from '../../components/ProjectCard';
 import AddProjectModal from '../../components/AddProjectModal';
@@ -70,7 +70,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
-export default function EinstellungenScreen() {
+export default function EinstellungenScreen(): React.JSX.Element {
   const t = useTranslation();
   const C = useThemeColors();
   const {
@@ -135,12 +135,12 @@ export default function EinstellungenScreen() {
     ? jobStartDateObj.toLocaleDateString(language === 'de' ? 'de-DE' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
     : t.job_start_date_none;
 
-  const handleExportCSV = async () => {
+  const handleExportCSV = async (): Promise<void> => {
     try { await exportCSV(entries, projects, currencySymbol, hourlyRate); }
     catch { Alert.alert('Fehler / Error', 'Export fehlgeschlagen / Export failed.'); }
   };
 
-  const handleExportBackup = async () => {
+  const handleExportBackup = async (): Promise<void> => {
     try {
       await exportBackup();
       trackEvent('backup_exported');
@@ -154,7 +154,7 @@ export default function EinstellungenScreen() {
     }
   };
 
-  const handleToggleReminder = async (enabled: boolean) => {
+  const handleToggleReminder = async (enabled: boolean): Promise<void> => {
     setReminderEnabled(enabled);
     if (enabled) {
       const granted = await requestNotificationPermissions();
@@ -175,7 +175,7 @@ export default function EinstellungenScreen() {
     }, 100);
   };
 
-  const handleSaveReminderTime = (date: Date) => {
+  const handleSaveReminderTime = (date: Date): void => {
     const hh = String(date.getHours()).padStart(2, '0');
     const mm = String(date.getMinutes()).padStart(2, '0');
     setReminderTime(`${hh}:${mm}`);
@@ -184,7 +184,7 @@ export default function EinstellungenScreen() {
     }, 100);
   };
 
-  const handleImportBackup = () => {
+  const handleImportBackup = (): void => {
     Alert.alert(
       t.backup_confirm_title,
       t.backup_confirm_msg,
@@ -193,11 +193,10 @@ export default function EinstellungenScreen() {
         {
           text: language === 'de' ? 'Importieren' : 'Import',
           style: 'destructive',
-          onPress: async () => {
+          onPress: async (): Promise<void> => {
             try {
               const success = await importBackup();
               if (success) {
-                syncAnalyticsOptIn(useSettingsStore.getState().analyticsEnabled ?? true).catch(() => {});
                 trackEvent('backup_imported');
                 logAppEvent('info', 'backup import completed');
                 Alert.alert(t.backup_success_title, t.backup_success_msg);

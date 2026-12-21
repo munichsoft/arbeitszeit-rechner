@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createAnalyticsTracker,
+  filterBeforeSendEvent,
   sanitizeAnalyticsProps,
+  sanitizeLogAttributes,
 } from './analyticsCore';
 
 describe('sanitizeAnalyticsProps', () => {
@@ -104,6 +106,65 @@ describe('createAnalyticsTracker', () => {
     assert.doesNotThrow(() => {
       const ok = tracker.track('backup_exported');
       assert.equal(ok, false);
+    });
+  });
+});
+
+describe('sanitizeLogAttributes', () => {
+  it('keeps allowlisted primitives and drops unapproved or PII attributes', () => {
+    const cleaned = sanitizeLogAttributes({
+      opt_in: true,
+      notes: 'Private backup data',
+      userEmail: 'max@example.com',
+      empty: '   ',
+      badNum: Number.POSITIVE_INFINITY,
+    });
+
+    assert.deepEqual(cleaned, {
+      opt_in: true,
+    });
+  });
+});
+
+describe('filterBeforeSendEvent', () => {
+  it('drops all events including $exception when analytics are disabled', () => {
+    const filtered = filterBeforeSendEvent(
+      {
+        event: '$exception',
+        properties: { $exception_type: 'TypeError' },
+      },
+      false
+    );
+
+    assert.equal(filtered, null);
+  });
+
+  it('strips sensitive SDK metadata fields and redacts emails in $exception_list when enabled', () => {
+    const filtered = filterBeforeSendEvent(
+      {
+        event: '$exception',
+        properties: {
+          $exception_type: 'Error',
+          $device_name: "Anna's iPhone",
+          $locale: 'de-DE',
+          $timezone: 'Europe/Berlin',
+          $exception_steps: [{ $message: 'step' }],
+          $exception_list: [
+            { type: 'Error', value: 'Failed for anna@example.com during sync' },
+          ],
+        },
+      },
+      true
+    );
+
+    assert.deepEqual(filtered, {
+      event: '$exception',
+      properties: {
+        $exception_type: 'Error',
+        $exception_list: [
+          { type: 'Error', value: 'Failed for [redacted] during sync' },
+        ],
+      },
     });
   });
 });

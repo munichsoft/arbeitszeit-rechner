@@ -177,7 +177,7 @@ const de = {
   share_app: 'App empfehlen',
   share_app_hint: 'Arbeitszeit Rechner mit Kolleginnen und Kollegen teilen',
   analytics_enabled: 'Anonyme Nutzungsanalyse',
-  analytics_enabled_hint: 'Hilft uns die App zu verbessern – niemals Schichtdaten oder Namen',
+  analytics_enabled_hint: 'Hilft bei Fehlerdiagnose & Verbesserung – niemals Schichtdaten oder Namen',
 
   // ── ArbZG warnings ───────────────────────────────────────────
   arbzg_daily: (h: number) => `Hinweis: ${h.toFixed(1)}h heute — gesetzliches Maximum von 10h überschritten (ArbZG §3).`,
@@ -363,7 +363,7 @@ const en = {
   share_app: 'Share App',
   share_app_hint: 'Recommend Arbeitszeit Rechner to colleagues',
   analytics_enabled: 'Anonymous Usage Analytics',
-  analytics_enabled_hint: 'Helps improve the app — never sends shift data or personal info',
+  analytics_enabled_hint: 'Helps diagnose errors & improve the app — never sends shift data or personal info',
 
   // ── ArbZG warnings ───────────────────────────────────────────
   arbzg_daily: (h: number) => `Note: ${h.toFixed(1)}h today — legal maximum of 10h exceeded (ArbZG §3).`,
