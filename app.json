@@ -2,7 +2,7 @@
   "expo": {
     "name": "Arbeitszeit Rechner",
     "slug": "arbeitszeit-rechner",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,6 +15,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.arbeitszeitrechner.app",
+      "buildNumber": "2",
       "splash": {
         "image": "./assets/splash-icon.png",
         "resizeMode": "contain",
@@ -26,6 +27,7 @@
     },
     "android": {
       "package": "com.arbeitszeitrechner.app",
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
