@@ -1,264 +1,311 @@
 # AGENT.md — Arbeitszeit-Rechner
 
-Essential context for AI agents. Read before making changes.
+Essential setup, architecture, and product requirements for AI agents working in this repository. Read in full before making changes.
 
 ---
 
-## Project Overview
+## 1. Project Overview
 
-German **work-hour tracking mobile app** (iOS + Android). Built with **React Native + Expo Router**. Targets nurses, physiotherapists, cleaners — anyone tracking shifts. **No backend** — all data stored locally via AsyncStorage.
+**Arbeitszeit Rechner** (`arbeitszeit-rechner`) is a bilingual (German/English) **work-hour tracking mobile app** for iOS and Android built with **React Native + Expo Router**. It targets shift workers — nurses, physiotherapists, cleaners, caregivers, and freelancers — with **100% local on-device persistence** via `AsyncStorage` (no backend in v1.x).
 
-**Stack:** TypeScript · React Native · Expo SDK 54 · Expo Router v6 · Zustand · AsyncStorage · expo-print · expo-sharing · react-native-svg · date-fns
-
-**Bundle ID:** `com.arbeitszeitrechner.app` (iOS + Android)  
-**EAS Project:** `bb0fa890-268a-4909-a164-b42e6ab9d6e0`
+- **Repository:** `https://github.com/munichsoft/arbeitszeit-rechner`
+- **App Name:** `Arbeitszeit Rechner`
+- **Bundle ID / Android Package:** `com.arbeitszeitrechner.app`
+- **URL Scheme:** `arbeitszeit-rechner`
+- **EAS Project ID:** `bb0fa890-268a-4909-a164-b42e6ab9d6e0`
+- **Core Stack:** TypeScript (`~5.9.2`, `strict: true`) · React `19.1` · React Native `0.81.5` · Expo SDK `54` (`~54.0.35`) · Expo Router `v6` (`~6.0.24`) · Zustand `v5` · AsyncStorage · `date-fns` `v4` · `react-native-svg` · `@expo-google-fonts/outfit` · `expo-print` · `expo-sharing` · `expo-file-system` · `expo-document-picker` · `expo-notifications` · `expo-haptics` · `@react-native-community/datetimepicker`
+- **Native Runtime Flags:** `newArchEnabled: false`, Hermes JS engine enabled (`ios/Podfile.properties.json`, `android/gradle.properties`), `edgeToEdgeEnabled: true` (Android), iOS minimum deployment target `15.1`, tablet support disabled (`supportsTablet: false`), portrait orientation locked.
 
 ---
 
-## Repository Layout
+## 2. Environment & Local Setup
 
+> **Development Build Required:** Custom native modules (`@react-native-community/datetimepicker`, `expo-notifications`, `expo-print`, `expo-sharing`, `expo-document-picker`, `expo-file-system`) mean **standard Expo Go is unsupported**. Run a local Development Build or EAS build.
+
+### Prerequisites & Tooling Versions
+
+| Requirement | Version / Config | Source / Notes |
+|---|---|---|
+| **Node.js** | `>= 18` (verified on `v23.10.0`) | Used by Metro, Expo CLI, and Xcode build phases (`ios/.xcode.env`) |
+| **npm** | Configured via `.npmrc` | Uses `registry=https://registry.npmjs.org/` and `legacy-peer-deps=true` |
+| **Ruby** | `3.2.10` | Pinned in `.ruby-version` for CocoaPods / iOS native builds |
+| **Xcode & CocoaPods** | macOS + iOS `>= 15.1` | Required for `npx expo run:ios` and local iOS EAS builds |
+| **Java (JDK)** | **Java 17** (e.g. Homebrew `openjdk@17`) | Required by Gradle / Android builds (`npx expo run:android`) |
+| **Android SDK** | Android Studio / emulator | Required for `npx expo run:android` |
+| **EAS CLI** | `>= 16.0.0` (`npm install -g eas-cli`) | Configured in `eas.json` (`appVersionSource: "local"`) |
+
+### Native Folders (`/ios`, `/android`)
+
+- `/ios` and `/android` are listed in `.gitignore` as generated native prebuild directories (though prebuilt artifacts exist locally for native development).
+- Expo config plugins in `app.json`: `expo-router`, `expo-font`, `expo-notifications`.
+- If native plugins or `app.json` native fields change, regenerate/sync native projects (`npx expo prebuild`) or rebuild native binaries before testing.
+
+### Setup & Run Commands
+
+```bash
+# 1. Install JS dependencies (.npmrc applies registry + legacy-peer-deps=true)
+npm install
+
+# 2. Type-check TypeScript (strict mode) & run unit tests
+npx tsc --noEmit
+npm test
+
+# 3. Start Metro bundler (clear cache after dependency/config changes)
+npx expo start --clear
+
+# 4. Build & run native dev apps
+npx expo run:ios
+npx expo run:android   # Ensure JAVA_HOME points to JDK 17
 ```
+
+### Building & Releasing (EAS)
+
+Profiles defined in `eas.json`:
+
+| Profile | Platform | Output / Settings |
+|---|---|---|
+| `development` | iOS & Android | `developmentClient: true`, `distribution: "internal"` |
+| `preview` | Android | `.apk` (`distribution: "internal"`) |
+| `preview` | iOS | Ad-hoc `.ipa` (`distribution: "internal"`, `simulator: false`) |
+| `preview_device` | iOS | Simulator build extending `preview` (`simulator: true`) |
+| `production` | Android | Signed `.aab` (`buildType: "app-bundle"`) |
+| `production` | iOS | Signed `.ipa` (`autoIncrement: true`) |
+
+```bash
+eas build -p android --profile preview
+eas build -p ios --profile preview
+eas build -p android --profile production
+eas build -p ios --profile production
+```
+
+Before every production release, update `version`, `android.versionCode`, and `ios.buildNumber` in `app.json` (and align `android/app/build.gradle` if building locally).
+
+---
+
+## 3. Repository Layout
+
+```text
 arbeitszeit-rechner/
 ├── app/
-│   ├── _layout.tsx              # Root layout: Inter fonts, SafeAreaProvider, SplashScreen
+│   ├── _layout.tsx                  # Root stack: Outfit fonts, SplashScreen, Notifications handler,
+│   │                                # orphaned-timer cleanup, ghost_entry_migration_v2, reminder sync
 │   └── (tabs)/
-│       ├── _layout.tsx          # 4-tab navigator with custom BottomTabBar
-│       ├── index.tsx            # Dashboard — timer, weekly progress, stat cards, recent entries
-│       ├── aktivitat.tsx        # Aktivität — Schichten & Aufträge toggle view
-│       ├── berichte.tsx         # Berichte — analytics, date pickers, export
-│       └── einstellungen.tsx    # Einstellungen — profile, language, theme, pay settings
+│       ├── _layout.tsx              # 4-tab Expo Router layout with custom BottomTabBar
+│       ├── index.tsx                # Übersicht (Dashboard) — ArbZG banner, optional timer, 7-day strip,
+│       │                            # stat cards, cycleable Überstunden tile, recent 3 entries, FAB
+│       ├── aktivitat.tsx            # Schichten (Activity) — month navigator + MonthCalendarView + FAB
+│       ├── berichte.tsx             # Berichte (Reports) — Übersicht analytics & Bericht erstellen export
+│       │                            # (auto-inclusive filters, report renaming, inline earnings toggle)
+│       └── einstellungen.tsx        # Einstellungen (Settings) — profile, i18n, theme, pay/schedule,
+│                                    # Jobs CRUD, CSV export, JSON backup/restore, reminders, ArbZG info
 │
 ├── components/
-│   ├── TimerDisplay.tsx         # Live HH:MM:SS counter with haptic start/stop
-│   ├── TimeEntryCard.tsx        # Entry card: active indicator, earnings, swipe-to-delete
-│   ├── WeeklyProgress.tsx       # Progress bar + Mo–Fr day labels (respects timeFormat)
-│   ├── StatCard.tsx             # Stat card with optional SVG sparkline
-│   ├── ProjectCard.tsx          # Project card: client, hours, billable badge, edit/delete
-│   ├── EntryEditModal.tsx       # Full modal: native date/time pickers, project picker
-│   ├── AddProjectModal.tsx      # New/edit project form with 6 color swatches
-│   ├── EmptyState.tsx           # Empty state illustration + CTA
-│   ├── FAB.tsx                  # Floating action button, safe-area-aware
-│   └── BottomTabBar.tsx         # Custom tab bar with safe area insets
+│   ├── AddProjectModal.tsx          # Create/edit/delete job with type chips, optional weeklyTargetHours,
+│   │                                # workingDays, startDate, 6 color swatches, billable toggle, onCreated
+│   ├── BottomTabBar.tsx             # Safe-area-aware 4-tab bar
+│   ├── EmptyState.tsx               # Empty state icon, title, hint, optional CTA
+│   ├── EntryEditModal.tsx           # Create/edit/delete entry; copy-from-previous banner; EntryType picker;
+│   │                                # inline job creation ('Neuen Auftrag anlegen'); native pickers; notes
+│   ├── FAB.tsx                      # Safe-area-aware floating action button positioned above tab bar
+│   ├── MonthCalendarView.tsx        # Monthly day-by-day table with work & non-work type badges, expand/collapse
+│   ├── ProjectCard.tsx              # Job card showing client, name, total hours, billable badge, edit trigger
+│   ├── StatCard.tsx                 # Reusable metric card with optional SVG sparkline
+│   ├── TimeEntryCard.tsx            # Shift/entry card with live timer state, type/client chip, earnings
+│   ├── TimerDisplay.tsx             # Live HH:MM:SS timer with Pause/Resume, Stop, haptic feedback, job picker
+│   └── WeeklyProgress.tsx           # Weekly goal progress bar + Mo–Fr labels
 │
 ├── constants/
-│   ├── colors.ts                # LightColors + DarkColors token maps
-│   ├── typography.ts            # Inter type scale
-│   └── spacing.ts               # 4px baseline grid, border radii, shadow levels
+│   ├── colors.ts                    # LightColors & DarkColors (Emerald/Teal palette) + ColorPalette type
+│   ├── spacing.ts                   # Spacing (4px base grid), Radius, Shadow tokens
+│   └── typography.ts                # Outfit type scale styles
 │
 ├── hooks/
-│   ├── useThemeColors.ts        # Returns active palette (light/dark/system)
-│   └── useTranslation.ts        # Returns translated strings for current language
+│   ├── useThemeColors.ts            # Resolves LightColors / DarkColors from settings + OS color scheme
+│   └── useTranslation.ts            # Returns German ('de') or English ('en') translation strings
 │
 ├── store/
-│   ├── useTimeStore.ts          # Zustand: entries, projects, active timer (persisted AsyncStorage)
-│   └── useSettingsStore.ts      # Zustand: profile, theme, language, pay settings (persisted)
+│   ├── useTimeStore.ts              # Zustand + AsyncStorage ('time-store-v2'): entries, projects, timer,
+│   │                                # overtime & neutral-day bonus calculations, sample data injector
+│   └── useSettingsStore.ts          # Zustand + AsyncStorage ('settings-store-v3'): profile, i18n, theme,
+│                                    # pay, workingDays, jobStartDate, enableTimer, reminder settings
 │
 ├── utils/
-│   ├── formatTime.ts            # HH:MM:SS, formatDuration, German dates, earnings calc
-│   ├── germanLaborLaw.ts        # ArbZG §3/§4/§5 advisory checks
-│   └── exportHelpers.ts         # CSV + PDF generation + expo-sharing
+│   ├── backupHelpers.ts             # Full JSON backup export & validated restore (expo-document-picker)
+│   ├── exportHelpers.ts             # File-system rename/export wrappers (expo-file-system/legacy, expo-print, expo-sharing)
+│   ├── formatTime.ts                # HH:MM:SS, duration formatting, German dates, earnings, weekday helpers
+│   ├── germanLaborLaw.ts            # ArbZG §3, §4, §5 advisory checks
+│   ├── i18n.ts                      # Complete 'de' and 'en' translation dictionaries
+│   ├── notificationHelpers.ts       # Daily shift reminder permissions & scheduling ('daily-reminder')
+│   ├── reportFormatters.ts          # Pure CSV & PDF HTML formatters (notes, entry types, custom title)
+│   ├── reportFormatters.test.ts     # Node unit tests for CSV/PDF formatting seams
+│   ├── reportHelpers.ts             # Pure report entry filtering & filename sanitization helpers
+│   └── reportHelpers.test.ts        # Node unit tests for report filtering & filename sanitization
 │
-├── app.json                     # Expo config (bundle IDs, splash, plugins)
-├── eas.json                     # EAS build profiles (preview + production)
-└── AGENT.md                     # This file
+├── assets/                          # App icons, adaptive icon, splash icon, favicon
+├── android/ & ios/                  # Native projects (gitignored; generated/managed via Expo prebuild)
+├── app.json                         # Expo app configuration & plugins
+├── eas.json                         # EAS build & submit profiles
+├── package.json                     # Dependencies & npm scripts (`start`, `android`, `ios`, `web`, `test`)
+├── tsconfig.json                    # Extends expo/tsconfig.base with `strict: true`
+├── .npmrc                           # Public npm registry + legacy-peer-deps=true
+├── .ruby-version                    # Ruby 3.2.10
+├── index.ts                         # Expo Router entry (`package.json` main; imports `expo-router/entry`)
+├── App.tsx                          # Unused default Expo starter screen (kept from template)
+├── next-features.md                 # Planned v1.1 & v2.0 (Supabase + Next.js employer dashboard) roadmap
+├── store_publishing_assets.md       # App Store & Play Store metadata and privacy copy
+├── privacy-policy.html              # Static HTML privacy policy
+└── AGENT.md                         # This file
 ```
 
 ---
 
-## State Management
+## 4. State Management & Data Contracts
 
-### `useTimeStore` (Zustand + AsyncStorage)
+Both Zustand stores persist locally to `AsyncStorage`. **Never rename persisted keys or make breaking schema changes without writing an explicit migration.**
+
+### `useTimeStore` (`AsyncStorage` key: `'time-store-v2'`)
 
 ```typescript
-interface TimeEntry {
+export type EntryType = 'work' | 'vacation' | 'sick' | 'holiday' | 'school';
+
+export interface TimeEntry {
   id: string;
   projectId: string;
-  startTime: string;       // ISO 8601
-  endTime: string | null;  // null = currently running (active timer)
+  startTime: string;         // ISO 8601
+  endTime: string | null;    // null = currently running active timer
   pauseMinutes: number;
   notes: string;
   billable: boolean;
+  type?: EntryType;          // undefined treated as 'work' for backwards compatibility
 }
 
-interface Project {
+export interface Project {
   id: string;
   name: string;
   client: string;
-  hourlyRate: number;
+  hourlyRate: number;        // EUR / configured currency
   billable: boolean;
-  color: string;           // hex, used for chip tinting
+  color: string;             // hex
+  weeklyTargetHours?: number;
+  workingDays?: number[];    // ISO weekdays: 1=Mon ... 7=Sun
+  startDate?: string;        // ISO date string
 }
 ```
 
-### `useSettingsStore` (Zustand + AsyncStorage)
+Additional store state & invariants:
+- `activeEntryId: string | null` and `activePauseStart: string | null`.
+- **Single active shift:** At most one entry may be active (`endTime === null`). `startTimer()` calls `stopTimer()` first if `activeEntryId` is already set.
+- **Ghost entry protection (< 60s):** `stopTimer()` discards entries whose net worked duration (`elapsed - pause`) is `< 60` seconds. `app/_layout.tsx` also runs a one-time AsyncStorage migration (`ghost_entry_migration_v2`) on startup to remove stuck `endTime === null` entries (where `id !== activeEntryId`) and completed entries with `< 60s` net duration.
+- **Non-work entries (`vacation | sick | holiday | school`):** Saved as `00:00`–`23:59:59`, `pauseMinutes: 0`, `billable: false`. `getDurationHours()` returns `0` for non-work entries, while `getNeutralDayBonus()` credits expected daily target hours per unique non-work day so overtime is not penalized.
+- **Overtime calculation:** `getWeeklyOvertime()` and `getCumulativeOvertime()` check whether any project defines custom schedule fields (`weeklyTargetHours`, `workingDays`, `startDate`). If present, targets sum per project; otherwise they fall back to global `weeklyTargetHours`, `workingDays`, and `jobStartDate`.
+
+### `useSettingsStore` (`AsyncStorage` key: `'settings-store-v3'`)
 
 ```typescript
 {
+  language: 'de' | 'en';           // default: 'de'
+  theme: 'light' | 'dark' | 'system'; // default: 'system'
   userName: string;
   userEmail: string;
-  language: 'de' | 'en';
-  theme: 'light' | 'dark' | 'system';
-  hourlyRate: number;
-  currencySymbol: '€' | '$' | '£' | 'CHF';
-  weeklyTargetHours: number;
-  timeFormat: 'HH:MM' | 'decimal';
-  pushNotifications: boolean;
+  hourlyRate: number;              // default: 0
+  currencySymbol: '€' | '$' | '£' | 'CHF'; // default: '€'
+  weeklyTargetHours: number;       // default: 40
+  timeFormat: 'HH:MM' | 'decimal'; // default: 'HH:MM'
+  pushNotifications: boolean;      // default: true
+  weeklyEmailSummary: boolean;     // default: false
+  showEarnings: boolean;           // default: false
+  enableTimer: boolean;            // default: false (disabling cancels active timer)
+  jobStartDate: string | null;     // default: null (floor for cumulative overtime)
+  workingDays: number[];           // default: [1, 2, 3, 4, 5] (1=Mon..7=Sun)
+  reminderEnabled: boolean;        // default: false
+  reminderTime: string;            // default: '20:00' ("HH:MM")
 }
 ```
 
-**Critical:** Both stores persist to AsyncStorage. Mutating store shape requires a migration strategy — do NOT rename existing keys without handling legacy data.
+- Disabling `enableTimer` via `setEnableTimer(false)` (and startup cleanup in `app/_layout.tsx`) immediately cancels any active timer via `useTimeStore.getState().cancelTimer()`.
 
 ---
 
-## Design System
+## 5. Design System & UI Rules
 
 ### Theme Tokens (`constants/colors.ts`)
 
-| Token | Light | Dark |
+| Token | Light (`LightColors`) | Dark (`DarkColors`) |
 |---|---|---|
-| Background | `#F7F9FB` | `#0F1117` |
-| Surface | `#FFFFFF` | `#1A1D25` |
-| Action Blue | `#0058BE` | `#4A90E2` |
-| Outline | `#75777D` | `#8A8D95` |
+| `background` | `#FFFFFF` | `#111827` |
+| `surface` | `#FFFFFF` | `#1F2937` |
+| `primary` / `actionBlue` | `#10B981` | `#34D399` |
+| `secondary` | `#0F766E` | `#2DD4BF` |
+| `outline` | `#9CA3AF` | `#6B7280` |
+| `cardBorder` / `outlineVariant` | `#E5E7EB` | `#374151` |
+| `error` | `#EF4444` | `#F87171` |
+| `warningAmber` | `#F59E0B` | `#FBBF24` |
 
-- **Font:** Inter (400/500/600/700) via `@expo-google-fonts/inter`
-- **Card Radius:** 16px · **Input Radius:** 12px · **Chip Radius:** 9999px
-- **Shadows:** L1 `0 2 4 rgba(0,0,0,0.04)` · L2 `0 8 16 rgba(0,0,0,0.08)`
-- **Spacing:** 4px baseline grid (see `constants/spacing.ts`)
+*(Note: `actionBlue` / `activeBlue` key names are retained for backwards compatibility, but now map to Emerald green tokens.)*
 
-**Always use `useThemeColors()`** to read colors — never hardcode hex values in components.
+### Typography & Layout (`constants/typography.ts`, `constants/spacing.ts`)
+
+- **Font Family:** `Outfit` (`Outfit_400Regular`, `Outfit_500Medium`, `Outfit_600SemiBold`, `Outfit_700Bold`) loaded in `app/_layout.tsx` via `@expo-google-fonts/outfit`.
+- **Spacing Grid:** `4px` base (`base: 4`, `xs: 8`, `sm: 12`, `md: 16`, `lg: 24`, `xl: 32`, `containerPadding: 16`, `gutter: 12`).
+- **Radii:** `sm: 2`, `md: 4`, `lg: 8` (inputs/buttons), `xl: 12` (cards/modals), `xxl: 16`, `full: 9999` (chips/pills).
+- **Shadows:** `Shadow.level1`, `Shadow.level2`, `Shadow.actionBlueGlow` (emerald glow `#10B981`).
+
+### UI Rules & Known Legacy Quirks
+
+1. **Always use `useThemeColors()`** for dynamic light/dark/system colors — never introduce static `Colors` imports or hardcoded hex colors in new components.
+2. **Known legacy edge cases (do not replicate):**
+   - `app/(tabs)/index.tsx` and `app/(tabs)/einstellungen.tsx` still contain legacy `C.background === '#0F1117'` dark checks even though `DarkColors.background` is `'#111827'`. Use `theme`/`useColorScheme()` or compare against `DarkColors.background` when writing new mode-specific logic.
+   - `components/StatCard.tsx`, some inline profile styles/icons in `app/(tabs)/einstellungen.tsx`, and fallback stylesheet definitions in `app/(tabs)/berichte.tsx` still reference static `Colors`.
+3. **Safe area insets required:** Wrap screens in `SafeAreaView` (`react-native-safe-area-context`); `FAB` and `BottomTabBar` account for `insets.bottom` so scrollable content needs bottom clearance (`height: 100`).
+4. **Native date/time pickers required:** Use `@react-native-community/datetimepicker` (`spinner` + confirm header on iOS, `default` dialog on Android). Do not swap for custom JS pickers.
 
 ---
 
-## i18n / Localisation
+## 6. Product & Compliance Requirements
 
-`hooks/useTranslation.ts` returns all UI strings for the current language (`de` | `en`). Language is stored in `useSettingsStore`.
+### 1. Local-Only Persistence (v1.x)
+- All data lives locally in `AsyncStorage` (`time-store-v2`, `settings-store-v3`). Do not introduce backend/network calls without following the v2.0 Supabase architecture plan in [`next-features.md`](./next-features.md).
 
-- Add new strings to **both** `de` and `en` branches.
-- Never hardcode German/English strings in JSX — always go through `useTranslation`.
+### 2. Bilingual Localization (`de` | `en`)
+- Most UI copy lives in `utils/i18n.ts` and is read via `hooks/useTranslation.ts`. Add every new UI key to **both** `de` and `en` (`TranslationKeys = typeof de`), keeping them type-aligned.
+- Screen/report date formatting uses `date-fns` (`de` / `enUS` locales driven by `useSettingsStore().language`), though some helper utilities (`utils/formatTime.ts` `formatGermanDate`/`formatSectionHeader`/`WEEKDAY_LABELS`, `utils/germanLaborLaw.ts`, and `berichte.tsx` 12-month `dateFnsFormat` labels) remain German/default-locale.
 
----
+### 3. German Labor Law (ArbZG — Advisory Only)
+Implemented in `utils/germanLaborLaw.ts` (`runAllChecks`):
 
-## German Labor Law (ArbZG)
-
-`utils/germanLaborLaw.ts` — advisory-only checks, never block saving.
-
-| Section | Rule | Trigger |
+| Section | Rule | Behavior |
 |---|---|---|
-| **§3** | Max 10h/day | `todayHours > 10` |
-| **§4** | 30-min break after 6h; 45-min after 9h | `pauseMinutes` vs `workingHours` |
-| **§5** | Min 11h rest between shifts | consecutive entry end/start diff |
+| **§3** | Max 10 hours/day | Warns when `totalHoursToday > 10` |
+| **§4** | 30 min break after `> 6h`; 45 min after `> 9h` | Warns when `pauseMinutes` is below threshold |
+| **§5** | Min 11 hours rest between consecutive shifts | Warns when `0 < restHours < 11` |
 
-Violations show a yellow warning banner on the Dashboard. Do not add hard blocks.
+- Warnings appear in a yellow banner on the Dashboard (`index.tsx`). **Never block saving or auto-mutate user shift data.**
+- *(Note: `index.tsx` currently passes a fixed `30` min pause to `runAllChecks(todayHours, todayHours, 30, todayEntries)`.)*
 
----
+### 4. Reports, Work Documentation & Export (`utils/reportHelpers.ts`, `utils/reportFormatters.ts`, `utils/exportHelpers.ts`, `app/(tabs)/berichte.tsx`)
+- **Zero-Settings Job Creation:** `EntryEditModal.tsx` supports inline job creation (`AddProjectModal`) directly from the `Auftrag / Arbeitgeber` field and auto-selects newly created jobs without leaving for Settings.
+- **Auto-Inclusive Report Filtering:** `berichte.tsx` uses exclusion-based filtering (`filterReportEntries`) with `startOfDay`/`endOfDay` calendar bounds so unassigned shifts and newly added jobs appear automatically in reports.
+- **CSV & PDF Export:** Comma-delimited (`,`) CSV (`expo-file-system/legacy`) and HTML->PDF (`expo-print`) both include documented work (`Notizen`), entry types (`vacation`/`sick`/`holiday`/`school` rendered at `0h` net worked time), and optional earnings (controlled by Settings' `showEarnings` or per-report inline toggle in `berichte.tsx`).
+- **Pre-Send Report Renaming:** Users can edit the report name directly in `berichte.tsx` (`Berichtsname`) before generating/sharing; `sanitizeReportFileName()` sanitizes the name for both `.csv` and `.pdf` (via `FileSystem.moveAsync`), and PDF uses the custom title in `<h1>`.
+- **Excel UI note:** `berichte.tsx` displays an `'excel'` option in the format selector, while `handleExport()` currently treats non-`'csv'` formats as PDF (true `.xlsx` export is planned for v1.1 in `next-features.md`).
 
-## Export
+### 5. Backup & Restore (`utils/backupHelpers.ts`)
+- **Export:** Serializes `{ version: 1, app: 'arbeitszeit-rechner', timestamp, timeStore, settingsStore }` to `Backup_Arbeitszeit_YYYY-MM-DD.json` via `expo-file-system/legacy` and `expo-sharing`.
+- **Import:** Picks a `.json` file via `expo-document-picker`, validates `backup.app === 'arbeitszeit-rechner'` and store shapes, prompts destructive confirmation in `einstellungen.tsx`, and restores both Zustand stores via `.setState(...)`.
 
-| Format | Implementation |
-|---|---|
-| **PDF** | `expo-print` → HTML string → PDF → `expo-sharing` |
-| **CSV** | German `;`-delimited, written via `expo-file-system` → `expo-sharing` |
-
-Both exports are triggered from `berichte.tsx`. Logic lives in `utils/exportHelpers.ts`.
-
----
-
-## Running Locally
-
-> **Requires a Development Build** — custom native modules mean standard Expo Go won't work.
-
-```bash
-# Install deps
-npm install --legacy-peer-deps
-
-# Start Metro
-npx expo start --clear
-
-# Android emulator (needs JAVA 17)
-export JAVA_HOME=$(pwd)/.java17/jdk-17.0.14+7/Contents/Home
-npx expo run:android
-
-# iOS simulator
-npx expo run:ios
-```
+### 6. Daily Reminder Notifications (`utils/notificationHelpers.ts`)
+- Uses `expo-notifications` (`Notifications.setNotificationHandler` in `app/_layout.tsx`).
+- `scheduleDailyReminder()` cancels any pending `'daily-reminder'` notification and schedules a one-shot `DATE` trigger at `reminderTime` (today if no entries exist yet today and the target time hasn't passed, otherwise tomorrow).
+- Automatically re-evaluates on app startup and whenever `useTimeStore` entry count changes (`app/_layout.tsx`), and skips scheduling on `Platform.OS === 'web'`.
 
 ---
 
-## Building (EAS)
+## 7. Engineering, TypeScript & Git Standards
 
-```bash
-# Preview (internal testing)
-eas build -p android --profile preview   # → .apk
-eas build -p ios --profile preview       # → .ipa
-
-# Production (store submission)
-eas build -p android --profile production  # → .aab
-eas build -p ios --profile production      # → .ipa
-```
-
-Bump `version`, `versionCode`, and `buildNumber` in `app.json` before every production release.
-
----
-
-## Key Design Rules
-
-1. **No backend.** All persistence is AsyncStorage via Zustand. Do not introduce network calls without a documented v2 migration path.
-2. **Theme via hook.** Always `useThemeColors()`. Never hardcode color values in components.
-3. **Translations via hook.** Always `useTranslation()`. Never hardcode user-visible strings.
-4. **ArbZG checks are advisory.** Warnings only — never block or auto-correct user data.
-5. **Active timer = `endTime: null`.** Only one entry may have `endTime === null` at a time. Enforce in `useTimeStore`.
-6. **Safe area required.** All screens must use `SafeAreaView` or equivalent. `FAB` and `BottomTabBar` must account for bottom insets.
-7. **Native pickers.** Date/time input uses `@react-native-community/datetimepicker` (spinner on iOS, dialog on Android). Do not swap for custom JS pickers.
-
----
-
-## Caveman Mode (Token Optimization)
-
-**CRITICAL INSTRUCTION FOR AI AGENTS:**
-This project uses the `caveman` plugin instructions (from https://github.com/juliusbrussee/caveman) to minimize token usage and improve readability.
-When communicating with the user, you MUST adopt the "Caveman" style ("lite" or "full").
-- Drop filler words, pleasantries, and unnecessary transition phrases ("I'd be happy to help", "Here is the code").
-- Use short, telegraphic fragments.
-- Keep technical accuracy 100% intact, but minimize the word count.
-- Example: "Bug in auth middleware. Token expiry check use `<` not `<=`. Fix:" instead of "The issue you're experiencing is most likely caused by your authentication middleware..."
-- Small mouth. Big brain. Save tokens.
-
-<!-- code-review-graph MCP tools -->
-## MCP Tools: code-review-graph
-
-**IMPORTANT: This project has a knowledge graph. ALWAYS use the
-code-review-graph MCP tools BEFORE using Grep/Glob/Read to explore
-the codebase.** The graph is faster, cheaper (fewer tokens), and gives
-you structural context (callers, dependents, test coverage) that file
-scanning cannot.
-
-### When to use graph tools FIRST
-
-- **Exploring code**: `semantic_search_nodes` or `query_graph` instead of Grep
-- **Understanding impact**: `get_impact_radius` instead of manually tracing imports
-- **Code review**: `detect_changes` + `get_review_context` instead of reading entire files
-- **Finding relationships**: `query_graph` with callers_of/callees_of/imports_of/tests_for
-- **Architecture questions**: `get_architecture_overview` + `list_communities`
-
-Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
-
-### Key Tools
-
-| Tool | Use when |
-| ------ | ---------- |
-| `detect_changes` | Reviewing code changes — gives risk-scored analysis |
-| `get_review_context` | Need source snippets for review — token-efficient |
-| `get_impact_radius` | Understanding blast radius of a change |
-| `get_affected_flows` | Finding which execution paths are impacted |
-| `query_graph` | Tracing callers, callees, imports, tests, dependencies |
-| `semantic_search_nodes` | Finding functions/classes by name or keyword |
-| `get_architecture_overview` | Understanding high-level codebase structure |
-| `refactor_tool` | Planning renames, finding dead code |
-
-### Workflow
-
-1. The graph auto-updates on file changes (via hooks).
-2. Use `detect_changes` for code review.
-3. Use `get_affected_flows` to understand impact.
-4. Use `query_graph` pattern="tests_for" to check coverage.
+- **Branching:** Always develop on `develop` (or feature branches off `develop`). **Never commit or push directly to `master`.**
+- **Commits:** Use conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, etc.).
+- **TypeScript Strictness & Testing:** `tsconfig.json` enforces `"strict": true`. Run `npx tsc --noEmit` and `npm test` before committing.
+  - Declare explicit return types on exported functions, store selectors/actions, and helper utilities.
+  - Guard nullable/indexed lookups (avoid unguarded array indexing or non-null assertions in new code).
+  - Avoid `as any` and unsafe type assertions (`as unknown as T`); prefer discriminated unions and runtime validation.
+- **Verification & Review:** Before committing and pushing, perform a two-axis code review (**Standards Axis**: repo conventions + TypeScript strictness + code smell check; **Spec Axis**: requirement completeness with no scope creep) and verify `npx tsc --noEmit` and `npm test` pass cleanly.
