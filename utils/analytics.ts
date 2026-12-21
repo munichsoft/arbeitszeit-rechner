@@ -45,6 +45,12 @@ function getOrCreateClient(optIn: boolean): PostHog | null {
     disableRemoteFeatureFlags: true,
     captureAppLifecycleEvents: false,
     setDefaultPersonProperties: false,
+    errorTracking: {
+      autocapture: {
+        uncaughtExceptions: true,
+        unhandledRejections: true,
+      },
+    },
     customAppProperties: properties => ({
       $app_version: properties.$app_version ?? null,
       $app_build: properties.$app_build ?? null,
@@ -53,6 +59,10 @@ function getOrCreateClient(optIn: boolean): PostHog | null {
       $device_type: properties.$device_type ?? null,
     }),
     defaultOptIn: true,
+    logs: {
+      serviceName: 'arbeitszeit-rechner',
+      environment: __DEV__ ? 'development' : 'production',
+    },
   });
 
   return posthogClient;
@@ -83,10 +93,16 @@ const tracker: AnalyticsTracker = createAnalyticsTracker({
 export async function initAnalytics(optIn = true): Promise<void> {
   analyticsOptIn = optIn;
   analyticsInitialized = true;
+  if (__DEV__ && !getPostHogConfig()) {
+    console.error(
+      'EXPO_PUBLIC_POSTHOG_API_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once EXPO_PUBLIC_POSTHOG_API_KEY is configured'
+    );
+  }
   try {
     const client = getOrCreateClient(optIn);
     if (!client) return;
     await applySdkConsent(client, optIn);
+    logAppEvent('info', 'analytics initialized', { opt_in: optIn });
   } catch {
     // Analytics must never interrupt app startup
   }
@@ -103,6 +119,24 @@ export async function syncAnalyticsOptIn(enabled: boolean): Promise<void> {
     await applySdkConsent(posthogClient, enabled);
   } catch {
     // Ignore SDK opt-in/out errors cleanly
+  }
+}
+
+/**
+ * Sends a purpose-written log line to PostHog Logs through the SDK's own logger.
+ * Only lines emitted via this helper are exported; the app's other console output is not.
+ * Never pass user data, file contents or secrets in `attributes`.
+ */
+export function logAppEvent(
+  level: 'info' | 'warn' | 'error',
+  message: string,
+  attributes?: Record<string, string | number | boolean>
+): void {
+  if (!analyticsOptIn || !posthogClient) return;
+  try {
+    posthogClient.logger[level](message, attributes);
+  } catch {
+    // Logging must never interrupt the app
   }
 }
 

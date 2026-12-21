@@ -15,7 +15,7 @@ import { useThemeColors } from '../../hooks/useThemeColors';
 import { exportCSV } from '../../utils/exportHelpers';
 import { exportBackup, importBackup } from '../../utils/backupHelpers';
 import { scheduleDailyReminder, requestNotificationPermissions } from '../../utils/notificationHelpers';
-import { syncAnalyticsOptIn, trackEvent } from '../../utils/analytics';
+import { logAppEvent, syncAnalyticsOptIn, trackEvent } from '../../utils/analytics';
 import { buildShareAppPayload, PLAY_STORE_URL } from '../../utils/growthHelpers';
 import ProjectCard from '../../components/ProjectCard';
 import AddProjectModal from '../../components/AddProjectModal';
@@ -144,7 +144,9 @@ export default function EinstellungenScreen() {
     try {
       await exportBackup();
       trackEvent('backup_exported');
+      logAppEvent('info', 'backup export completed');
     } catch {
+      logAppEvent('error', 'backup export failed');
       Alert.alert(
         language === 'de' ? 'Fehler' : 'Error',
         language === 'de' ? 'Backup fehlgeschlagen.' : 'Backup failed.'
@@ -197,9 +199,11 @@ export default function EinstellungenScreen() {
               if (success) {
                 syncAnalyticsOptIn(useSettingsStore.getState().analyticsEnabled ?? true).catch(() => {});
                 trackEvent('backup_imported');
+                logAppEvent('info', 'backup import completed');
                 Alert.alert(t.backup_success_title, t.backup_success_msg);
               }
             } catch {
+              logAppEvent('warn', 'backup import rejected as invalid');
               Alert.alert(t.backup_invalid_title, t.backup_invalid_msg);
             }
           }
