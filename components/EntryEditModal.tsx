@@ -13,6 +13,8 @@ import { useTimeStore, type TimeEntry, type EntryType } from '../store/useTimeSt
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTranslation } from '../hooks/useTranslation';
 import { useThemeColors } from '../hooks/useThemeColors';
+import { trackEvent } from '../utils/analytics';
+import { maybeRequestStoreReview } from '../utils/storeReview';
 import AddProjectModal from './AddProjectModal';
 
 interface EntryEditModalProps {
@@ -50,6 +52,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
   const [billable, setBillable] = React.useState(entry?.billable ?? true);
   const [projectPickerOpen, setProjectPickerOpen] = React.useState(false);
   const [addProjectVisible, setAddProjectVisible] = React.useState(false);
+  const [usedCopyPrevious, setUsedCopyPrevious] = React.useState(false);
 
   // Picker state
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
@@ -67,6 +70,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
       setBillable(entry?.billable ?? true);
       setProjectPickerOpen(false);
       setAddProjectVisible(false);
+      setUsedCopyPrevious(false);
       setPickerMode(null);
     }
   }, [entry, visible, defaultDate]);
@@ -95,7 +99,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
     setPickerMode(null);
   };
 
-  const handleSave = () => {
+  const handleSave = (): void => {
     let savedStart = startDt;
     let savedEnd = endDt;
     // For non-work entries: store as full-day (00:00 – 23:59) on the selected date
@@ -112,8 +116,17 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
       billable: entryType === 'work' ? billable : false,
       type: entryType,
     };
-    if (entry) updateEntry(entry.id, entryData);
-    else addEntry(entryData);
+    if (entry) {
+      updateEntry(entry.id, entryData);
+    } else {
+      addEntry(entryData);
+      trackEvent('shift_logged', {
+        method: usedCopyPrevious ? 'copy_previous' : 'manual',
+        entry_type: entryType,
+        has_notes: notes.trim().length > 0,
+      });
+      void maybeRequestStoreReview('shift_milestone');
+    }
     onClose();
   };
 
@@ -200,6 +213,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
                     setSelectedProjectId(prev.projectId ?? projects[0]?.id ?? '');
                     setBillable(prev.billable ?? true);
                     setEntryType(prev.type ?? 'work');
+                    setUsedCopyPrevious(true);
                   }}
                 >
                   <Ionicons name="copy-outline" size={15} color={C.actionBlue} />
@@ -443,6 +457,7 @@ export default function EntryEditModal({ visible, entry, onClose, defaultDate }:
           onCreated={(created) => {
             setSelectedProjectId(created.id);
             setBillable(created.billable);
+            trackEvent('job_created', { source: 'entry_modal' });
           }}
         />
       </SafeAreaView>

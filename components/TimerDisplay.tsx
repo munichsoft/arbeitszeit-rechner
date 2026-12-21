@@ -8,6 +8,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { useTranslation } from '../hooks/useTranslation';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { formatHHMMSS } from '../utils/formatTime';
+import { notifyShiftCompletedReview } from '../utils/storeReview';
 
 interface TimerDisplayProps {
   onProjectPress?: () => void;
@@ -55,10 +56,10 @@ export default function TimerDisplay({ onProjectPress }: TimerDisplayProps) {
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [activeEntryId, activeEntry?.startTime, activeEntry?.pauseMinutes, activePauseStart]);
 
-  const handleToggle = async () => {
+  const handleToggle = async (): Promise<void> => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (isRunning) {
-      stopTimer();
+      notifyShiftCompletedReview(stopTimer());
     } else {
       if (projects.length > 1) {
         setShowPicker(true);

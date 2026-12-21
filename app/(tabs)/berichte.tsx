@@ -23,6 +23,8 @@ import {
   formatDefaultReportName,
   getUnassignedEntries,
 } from '../../utils/reportHelpers';
+import { trackEvent } from '../../utils/analytics';
+import { maybeRequestStoreReview } from '../../utils/storeReview';
 import EmptyState from '../../components/EmptyState';
 import Svg, { Rect, G, Text as SvgText } from 'react-native-svg';
 
@@ -34,7 +36,7 @@ export default function BerichteScreen(): React.JSX.Element {
   const t = useTranslation();
   const C = useThemeColors();
   const { entries, projects, getHoursForMonth } = useTimeStore();
-  const { hourlyRate, currencySymbol, userName, showEarnings, language } = useSettingsStore();
+  const { hourlyRate, currencySymbol, userName, showEarnings, language, incrementReportExportCount } = useSettingsStore();
   const initials = userName ? userName.slice(0, 2).toUpperCase() : '?';
   const locale = language === 'de' ? de : enUS;
 
@@ -190,8 +192,10 @@ export default function BerichteScreen(): React.JSX.Element {
     if (filteredEntries.length === 0) return;
     setLoading(true);
     try {
+      const formatUsed: 'pdf' | 'csv' = exportFormat === 'csv' ? 'csv' : 'pdf';
+      const trimmedName = reportName.trim();
       const exportOptions = {
-        reportName: reportName.trim() || formatDefaultReportName(language, startDate, endDate),
+        reportName: trimmedName || formatDefaultReportName(language, startDate, endDate),
         showEarnings: reportShowEarnings,
         language,
         userName,
@@ -201,6 +205,14 @@ export default function BerichteScreen(): React.JSX.Element {
       } else {
         await exportPDF(filteredEntries, projects, currencySymbol, hourlyRate, dateRangeLabel, exportOptions);
       }
+      incrementReportExportCount();
+      trackEvent('report_exported', {
+        format: formatUsed,
+        custom_name: hasCustomReportName && trimmedName.length > 0,
+        include_earnings: reportShowEarnings,
+        entry_count: filteredEntries.length,
+      });
+      void maybeRequestStoreReview('report_exported');
     } catch (e) {
       console.error('Export error', e);
       Alert.alert(t.export_error_title, t.export_error_msg);

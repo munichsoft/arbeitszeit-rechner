@@ -13,14 +13,14 @@ Essential setup, architecture, and product requirements for AI agents working in
 - **Bundle ID / Android Package:** `com.arbeitszeitrechner.app`
 - **URL Scheme:** `arbeitszeit-rechner`
 - **EAS Project ID:** `bb0fa890-268a-4909-a164-b42e6ab9d6e0`
-- **Core Stack:** TypeScript (`~5.9.2`, `strict: true`) · React `19.1` · React Native `0.81.5` · Expo SDK `54` (`~54.0.35`) · Expo Router `v6` (`~6.0.24`) · Zustand `v5` · AsyncStorage · `date-fns` `v4` · `react-native-svg` · `@expo-google-fonts/outfit` · `expo-print` · `expo-sharing` · `expo-file-system` · `expo-document-picker` · `expo-notifications` · `expo-haptics` · `@react-native-community/datetimepicker`
+- **Core Stack:** TypeScript (`~5.9.2`, `strict: true`) · React `19.1` · React Native `0.81.5` · Expo SDK `54` (`~54.0.35`) · Expo Router `v6` (`~6.0.24`) · Zustand `v5` · AsyncStorage · `date-fns` `v4` · `react-native-svg` · `@expo-google-fonts/outfit` · `expo-print` · `expo-sharing` · `expo-file-system` · `expo-document-picker` · `expo-notifications` · `expo-haptics` · `expo-store-review` · `expo-localization` · `expo-application` · `expo-device` · `posthog-react-native` · `@react-native-community/datetimepicker`
 - **Native Runtime Flags:** `newArchEnabled: false`, Hermes JS engine enabled (`ios/Podfile.properties.json`, `android/gradle.properties`), `edgeToEdgeEnabled: true` (Android), iOS minimum deployment target `15.1`, tablet support disabled (`supportsTablet: false`), portrait orientation locked.
 
 ---
 
 ## 2. Environment & Local Setup
 
-> **Development Build Required:** Custom native modules (`@react-native-community/datetimepicker`, `expo-notifications`, `expo-print`, `expo-sharing`, `expo-document-picker`, `expo-file-system`) mean **standard Expo Go is unsupported**. Run a local Development Build or EAS build.
+> **Development Build Required:** Custom native modules (`@react-native-community/datetimepicker`, `expo-notifications`, `expo-print`, `expo-sharing`, `expo-document-picker`, `expo-file-system`, `expo-store-review`, `expo-localization`, `expo-application`, `expo-device`) mean **standard Expo Go is unsupported**. Run a local Development Build or EAS build.
 
 ### Prerequisites & Tooling Versions
 
@@ -37,7 +37,7 @@ Essential setup, architecture, and product requirements for AI agents working in
 ### Native Folders (`/ios`, `/android`)
 
 - `/ios` and `/android` are listed in `.gitignore` as generated native prebuild directories (though prebuilt artifacts exist locally for native development).
-- Expo config plugins in `app.json`: `expo-router`, `expo-font`, `expo-notifications`.
+- Expo config plugins in `app.json`: `expo-router`, `expo-font`, `expo-notifications`, `expo-localization`.
 - If native plugins or `app.json` native fields change, regenerate/sync native projects (`npx expo prebuild`) or rebuild native binaries before testing.
 
 ### Setup & Run Commands
@@ -88,7 +88,7 @@ Before every production release, update `version`, `android.versionCode`, and `i
 arbeitszeit-rechner/
 ├── app/
 │   ├── _layout.tsx                  # Root stack: Outfit fonts, SplashScreen, Notifications handler,
-│   │                                # orphaned-timer cleanup, ghost_entry_migration_v2, reminder sync
+│   │                                # orphaned-timer cleanup, ghost_entry_migration_v2, reminder & analytics init
 │   └── (tabs)/
 │       ├── _layout.tsx              # 4-tab Expo Router layout with custom BottomTabBar
 │       ├── index.tsx                # Übersicht (Dashboard) — ArbZG banner, optional timer, 7-day strip,
@@ -97,7 +97,7 @@ arbeitszeit-rechner/
 │       ├── berichte.tsx             # Berichte (Reports) — Übersicht analytics & Bericht erstellen export
 │       │                            # (auto-inclusive filters, report renaming, inline earnings toggle)
 │       └── einstellungen.tsx        # Einstellungen (Settings) — profile, i18n, theme, pay/schedule,
-│                                    # Jobs CRUD, CSV export, JSON backup/restore, reminders, ArbZG info
+│                                    # Jobs CRUD, CSV export, JSON backup/restore, share/analytics opt-out, reminders, ArbZG info
 │
 ├── components/
 │   ├── AddProjectModal.tsx          # Create/edit/delete job with type chips, optional weeklyTargetHours,
@@ -127,22 +127,29 @@ arbeitszeit-rechner/
 │   ├── useTimeStore.ts              # Zustand + AsyncStorage ('time-store-v2'): entries, projects, timer,
 │   │                                # overtime & neutral-day bonus calculations, sample data injector
 │   └── useSettingsStore.ts          # Zustand + AsyncStorage ('settings-store-v3'): profile, i18n, theme,
-│                                    # pay, workingDays, jobStartDate, enableTimer, reminder settings
+│                                    # pay, workingDays, jobStartDate, enableTimer, reminder, analytics/review state
 │
 ├── utils/
+│   ├── analytics.ts                 # Lazy PostHog EU runtime client (`eu.i.posthog.com`), no-op when key unset
+│   ├── analyticsCore.ts             # Pure PII-stripping property allowlist (`sanitizeAnalyticsProps`) & tracker
+│   ├── analyticsCore.test.ts        # Node unit tests for analytics allowlisting and fail-safe tracking
 │   ├── backupHelpers.ts             # Full JSON backup export & validated restore (expo-document-picker)
 │   ├── exportHelpers.ts             # File-system rename/export wrappers (expo-file-system/legacy, expo-print, expo-sharing)
 │   ├── formatTime.ts                # HH:MM:SS, duration formatting, German dates, earnings, weekday helpers
 │   ├── germanLaborLaw.ts            # ArbZG §3, §4, §5 advisory checks
+│   ├── growthHelpers.ts             # Pure review-prompt eligibility gating & bilingual share payload builder
+│   ├── growthHelpers.test.ts        # Node unit tests for review eligibility cooldown/caps and sharing
 │   ├── i18n.ts                      # Complete 'de' and 'en' translation dictionaries
 │   ├── notificationHelpers.ts       # Daily shift reminder permissions & scheduling ('daily-reminder')
 │   ├── reportFormatters.ts          # Pure CSV & PDF HTML formatters (notes, entry types, custom title)
 │   ├── reportFormatters.test.ts     # Node unit tests for CSV/PDF formatting seams
 │   ├── reportHelpers.ts             # Pure report entry filtering & filename sanitization helpers
-│   └── reportHelpers.test.ts        # Node unit tests for report filtering & filename sanitization
+│   ├── reportHelpers.test.ts        # Node unit tests for report filtering & filename sanitization
+│   └── storeReview.ts               # Milestone-gated native review trigger (`expo-store-review`)
 │
 ├── assets/                          # App icons, adaptive icon, splash icon, favicon
 ├── android/ & ios/                  # Native projects (gitignored; generated/managed via Expo prebuild)
+├── .env.example                     # Optional PostHog EU key template (`EXPO_PUBLIC_POSTHOG_API_KEY`)
 ├── app.json                         # Expo app configuration & plugins
 ├── eas.json                         # EAS build & submit profiles
 ├── package.json                     # Dependencies & npm scripts (`start`, `android`, `ios`, `web`, `test`)
@@ -152,8 +159,8 @@ arbeitszeit-rechner/
 ├── index.ts                         # Expo Router entry (`package.json` main; imports `expo-router/entry`)
 ├── App.tsx                          # Unused default Expo starter screen (kept from template)
 ├── next-features.md                 # Planned v1.1 & v2.0 (Supabase + Next.js employer dashboard) roadmap
-├── store_publishing_assets.md       # App Store & Play Store metadata and privacy copy
-├── privacy-policy.html              # Static HTML privacy policy
+├── store_publishing_assets.md       # App Store & Play Store metadata, Data Safety, and privacy copy
+├── privacy-policy.html              # Static HTML bilingual privacy policy
 └── AGENT.md                         # This file
 ```
 
@@ -219,6 +226,10 @@ Additional store state & invariants:
   workingDays: number[];           // default: [1, 2, 3, 4, 5] (1=Mon..7=Sun)
   reminderEnabled: boolean;        // default: false
   reminderTime: string;            // default: '20:00' ("HH:MM")
+  analyticsEnabled: boolean;       // default: true (anonymous EU analytics opt-out toggle)
+  reportExportCount: number;       // default: 0 (tracks completed exports for review gating)
+  reviewPromptCount: number;       // default: 0 (lifetime native review prompt counter)
+  lastReviewPromptAt: string | null; // default: null (ISO timestamp for 60-day review cooldown)
 }
 ```
 
@@ -263,8 +274,8 @@ Additional store state & invariants:
 
 ## 6. Product & Compliance Requirements
 
-### 1. Local-Only Persistence (v1.x)
-- All data lives locally in `AsyncStorage` (`time-store-v2`, `settings-store-v3`). Do not introduce backend/network calls without following the v2.0 Supabase architecture plan in [`next-features.md`](./next-features.md).
+### 1. Offline-First Persistence (v1.x)
+- All user work/profile data lives locally in `AsyncStorage` (`time-store-v2`, `settings-store-v3`). Do not introduce personal/shift data sync or custom backend calls without following the v2.0 Supabase architecture plan in [`next-features.md`](./next-features.md).
 
 ### 2. Bilingual Localization (`de` | `en`)
 - Most UI copy lives in `utils/i18n.ts` and is read via `hooks/useTranslation.ts`. Add every new UI key to **both** `de` and `en` (`TranslationKeys = typeof de`), keeping them type-aligned.
@@ -297,6 +308,11 @@ Implemented in `utils/germanLaborLaw.ts` (`runAllChecks`):
 - Uses `expo-notifications` (`Notifications.setNotificationHandler` in `app/_layout.tsx`).
 - `scheduleDailyReminder()` cancels any pending `'daily-reminder'` notification and schedules a one-shot `DATE` trigger at `reminderTime` (today if no entries exist yet today and the target time hasn't passed, otherwise tomorrow).
 - Automatically re-evaluates on app startup and whenever `useTimeStore` entry count changes (`app/_layout.tsx`), and skips scheduling on `Platform.OS === 'web'`.
+
+### 7. Anonymous Product Analytics & Growth Levers (`utils/analyticsCore.ts`, `utils/analytics.ts`, `utils/growthHelpers.ts`, `utils/storeReview.ts`)
+- **PostHog EU Cloud:** Configured lazily via `EXPO_PUBLIC_POSTHOG_API_KEY` (and optional `EXPO_PUBLIC_POSTHOG_HOST`, defaulting to `https://eu.i.posthog.com`) with `personProfiles: 'never'`, `disableGeoip: true`, `enableSessionReplay: false`, `disableSurveys: true`, `disableRemoteFeatureFlags: true`. Safely no-ops when the env key is unset; keep `.env` secrets out of git (use `.env.example` as template).
+- **Strict Zero-PII Allowlist:** All telemetry passes through `sanitizeAnalyticsProps()` in `utils/analyticsCore.ts`. Never send `notes`, `userName`, `userEmail`, `hourlyRate`, `client`/job names, timestamps, or earnings. Always honor Settings' `analyticsEnabled` opt-out switch (`syncAnalyticsOptIn`).
+- **Growth Levers & Privacy Policy Sync:** Keep `shouldPromptForReview()` milestone gating (`>= 2` completed exports or `>= 5` completed shifts, 60-day cooldown, max 3 prompts) and Settings' 1-tap `Share App` CTA intact. Update `privacy-policy.html` and `store_publishing_assets.md` Data Safety answers whenever collected telemetry properties change.
 
 ---
 

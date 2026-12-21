@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { format, startOfWeek } from 'date-fns';
 import { useSettingsStore } from './useSettingsStore';
+import { trackEvent } from '../utils/analytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ interface TimeState {
 
   // Timer actions
   startTimer: (projectId: string) => void;
-  stopTimer: () => void;
+  stopTimer: () => boolean;
   cancelTimer: () => void; // discard active entry without saving
   togglePause: () => void;
 
@@ -179,7 +180,7 @@ export const useTimeStore = create<TimeState>()(
 
       stopTimer: () => {
         const { activeEntryId, activePauseStart } = get();
-        if (!activeEntryId) return;
+        if (!activeEntryId) return false;
 
         let additionalPause = 0;
         if (activePauseStart) {
@@ -187,20 +188,23 @@ export const useTimeStore = create<TimeState>()(
         }
 
         const activeEntry = get().entries.find(e => e.id === activeEntryId);
-        if (activeEntry) {
-          const startMs = new Date(activeEntry.startTime).getTime();
-          const totalPauseMs = (activeEntry.pauseMinutes + additionalPause) * 60000;
-          const netSeconds = (Date.now() - startMs - totalPauseMs) / 1000;
+        if (!activeEntry) {
+          set({ activeEntryId: null, activePauseStart: null });
+          return false;
+        }
 
-          // Discard ghost entries shorter than 60 seconds of net work
-          if (netSeconds < 60) {
-            set(state => ({
-              entries: state.entries.filter(e => e.id !== activeEntryId),
-              activeEntryId: null,
-              activePauseStart: null,
-            }));
-            return;
-          }
+        const startMs = new Date(activeEntry.startTime).getTime();
+        const totalPauseMs = (activeEntry.pauseMinutes + additionalPause) * 60000;
+        const netSeconds = (Date.now() - startMs - totalPauseMs) / 1000;
+
+        // Discard ghost entries shorter than 60 seconds of net work
+        if (netSeconds < 60) {
+          set(state => ({
+            entries: state.entries.filter(e => e.id !== activeEntryId),
+            activeEntryId: null,
+            activePauseStart: null,
+          }));
+          return false;
         }
 
         set(state => ({
@@ -210,6 +214,13 @@ export const useTimeStore = create<TimeState>()(
           activeEntryId: null,
           activePauseStart: null,
         }));
+
+        trackEvent('shift_logged', {
+          method: 'timer',
+          entry_type: activeEntry.type ?? 'work',
+          has_notes: activeEntry.notes.trim().length > 0,
+        });
+        return true;
       },
 
       // Discard active entry without saving (e.g. timer disabled mid-run)

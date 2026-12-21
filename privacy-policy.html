@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arbeitszeit Rechner - Datenschutzerklärung / Privacy Policy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-light: #F7F9FB;
+      --surface-light: #FFFFFF;
+      --text-primary-light: #1E293B;
+      --text-secondary-light: #64748B;
+      --action-blue-light: #0058BE;
+      --border-light: #E2E8F0;
+
+      --bg-dark: #0F1117;
+      --surface-dark: #1A1D25;
+      --text-primary-dark: #F1F5F9;
+      --text-secondary-dark: #94A3B8;
+      --action-blue-dark: #4A90E2;
+      --border-dark: #2D313E;
+
+      --radius-card: 16px;
+      --radius-chip: 9999px;
+      --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Auto light/dark theme based on system settings */
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-light);
+      color: var(--text-primary-light);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+      line-height: 1.6;
+      transition: var(--transition);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        background-color: var(--bg-dark);
+        color: var(--text-primary-dark);
+      }
+    }
+
+    .container {
+      width: 100%;
+      max-width: 680px;
+      padding: 40px 20px;
+      box-sizing: border-box;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .app-icon {
+      width: 80px;
+      height: 80px;
+      background: linear-gradient(135deg, #0058BE, #4A90E2);
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+      box-shadow: 0 8px 20px rgba(0, 88, 190, 0.25);
+    }
+
+    .app-icon svg {
+      width: 44px;
+      height: 44px;
+      fill: none;
+      stroke: #FFFFFF;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      margin: 0 0 8px 0;
+      letter-spacing: -0.025em;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      color: var(--text-secondary-light);
+      margin: 0 0 24px 0;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .subtitle {
+        color: var(--text-secondary-dark);
+      }
+    }
+
+    /* Tab Switcher */
+    .tabs {
+      display: inline-flex;
+      background-color: var(--border-light);
+      padding: 4px;
+      border-radius: var(--radius-chip);
+      margin-bottom: 30px;
+      transition: var(--transition);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .tabs {
+        background-color: var(--border-dark);
+      }
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      padding: 8px 24px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-secondary-light);
+      border-radius: var(--radius-chip);
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .tab-btn {
+        color: var(--text-secondary-dark);
+      }
+    }
+
+    .tab-btn.active {
+      background-color: var(--surface-light);
+      color: var(--action-blue-light);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .tab-btn.active {
+        background-color: var(--surface-dark);
+        color: var(--action-blue-dark);
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+      }
+    }
+
+    /* Policy Card */
+    .card {
+      background-color: var(--surface-light);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-card);
+      padding: 32px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.02);
+      transition: var(--transition);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .card {
+        background-color: var(--surface-dark);
+        border-color: var(--border-dark);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+      }
+    }
+
+    .policy-content {
+      display: none;
+    }
+
+    .policy-content.active {
+      display: block;
+      animation: fadeIn 0.4s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    h2 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      margin-top: 0;
+      margin-bottom: 20px;
+      border-bottom: 2px solid var(--border-light);
+      padding-bottom: 12px;
+      letter-spacing: -0.015em;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      h2 {
+        border-bottom-color: var(--border-dark);
+      }
+    }
+
+    h3 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-top: 24px;
+      margin-bottom: 8px;
+    }
+
+    p, li {
+      font-size: 1rem;
+      color: var(--text-primary-light);
+      line-height: 1.6;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      p, li {
+        color: var(--text-primary-dark);
+      }
+    }
+
+    ul {
+      padding-left: 20px;
+      margin-bottom: 20px;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    .meta-date {
+      font-size: 0.85rem;
+      color: var(--text-secondary-light);
+      margin-bottom: 24px;
+      display: block;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .meta-date {
+        color: var(--text-secondary-dark);
+      }
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 40px;
+      font-size: 0.85rem;
+      color: var(--text-secondary-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      footer {
+        color: var(--text-secondary-dark);
+      }
+    }
+
+    footer a {
+      color: var(--action-blue-light);
+      text-decoration: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      footer a {
+        color: var(--action-blue-dark);
+      }
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="app-icon">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+      </div>
+      <h1>Arbeitszeit Rechner</h1>
+      <p class="subtitle">Schicht-Zeiterfassung & Überstunden-Tracker</p>
+
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchLanguage('de')">Deutsch</button>
+        <button class="tab-btn" onclick="switchLanguage('en')">English</button>
+      </div>
+    </header>
+
+    <main class="card">
+      <!-- DEUTSCH -->
+      <div id="policy-de" class="policy-content active">
+        <h2>Datenschutzerklärung</h2>
+        <span class="meta-date">Stand: Dezember 2026</span>
+
+        <p><strong>Arbeitszeit Rechner</strong> („die App“) speichert Ihre Arbeitszeiten, Schichten, Aufträge und Einstellungen grundsätzlich lokal auf Ihrem Gerät.</p>
+
+        <h3>1. Datenerhebung & -verarbeitung</h3>
+        <p>Alle von Ihnen eingegebenen Arbeits- und Kontodaten (wie Schichtzeiten, Notizen, Stundensätze, Name, E-Mail-Adresse und Backups) werden ausschließlich lokal auf Ihrem Gerät mittels <code>AsyncStorage</code> gespeichert und nur dann geteilt, wenn Sie selbst einen Bericht oder ein Backup exportieren.</p>
+        <p>Zur Verbesserung der App-Qualität kann die App (sofern in der jeweiligen Build-Konfiguration aktiviert) <strong>anonyme, aggregierte Nutzungsereignisse</strong> (z. B. Spracheinstellung, Eingabemethode ohne Textinhalt oder Exportformat) zusammen mit einer zufällig erzeugten, gerätelokalen Installations-ID sowie groben technischen Rahmendaten (App-Version, Betriebssystemtyp/-version, Gerätetyp und Bildschirmmaße) über eine verschlüsselte HTTPS-Verbindung an <strong>PostHog Cloud EU</strong> (<code>eu.i.posthog.com</code>, Hosting in der EU) senden. Es werden ausdrücklich <strong>keine</strong> personenbezogenen Profile erstellt, keine Gerätenamen, keine IP-basierten Standortdaten (GeoIP) erfasst, kein Session-Replay genutzt, keine Werbe-IDs abgefragt und keinerlei Namen, E-Mail-Adressen, Arbeitgeber, Stundensätze oder Notizen übermittelt.</p>
+        <p><strong>Widerspruch (Opt-out):</strong> Sie können die anonyme Nutzungsanalyse jederzeit in der App unter <em>Einstellungen → App &amp; Datenschutz → Anonyme Nutzungsanalyse</em> deaktivieren.</p>
+
+        <h3>2. Berechtigungen</h3>
+        <ul>
+          <li><strong>Haptik:</strong> Wird ausschließlich verwendet, um beim Starten/Stoppen des Timers taktile Vibrationen bereitzustellen.</li>
+          <li><strong>Dateifreigabe/Speicher:</strong> Wird ausschließlich zum Generieren, Schreiben und Freigeben von PDF/CSV-Exporten sowie JSON-Backups verwendet.</li>
+          <li><strong>Benachrichtigungen:</strong> Optional für lokale tägliche Schicht-Erinnerungen direkt auf Ihrem Gerät.</li>
+        </ul>
+
+        <h3>3. Drittanbieter-Dienste</h3>
+        <p>Die App verwendet ausschließlich <strong>PostHog Cloud EU</strong> für anonyme Produktanalysen ohne Personenprofile, ohne Cross-App-Tracking und ohne Werbenetzwerke. Es findet keine Weitergabe von Daten an Werbetreibende oder Datenhändler statt.</p>
+
+        <h3>4. Kontakt</h3>
+        <p>Wenn Sie Fragen haben, können Sie uns per E-Mail kontaktieren: <a href="mailto:chopadamehul000@gmail.com" style="color: var(--action-blue-light); text-decoration: none;">chopadamehul000@gmail.com</a>.</p>
+      </div>
+
+      <!-- ENGLISH -->
+      <div id="policy-en" class="policy-content">
+        <h2>Privacy Policy</h2>
+        <span class="meta-date">Last updated: December 2026</span>
+
+        <p><strong>Arbeitszeit Rechner</strong> ("the App") is built as an offline-first application that stores all of your work records locally on your device.</p>
+
+        <h3>1. Data Collection & Processing</h3>
+        <p>All work and profile data you enter (such as shift times, notes, hourly rates, name, email address, employers, and backups) is stored strictly locally on your device using <code>AsyncStorage</code> and leaves your device only when you manually export a report or backup.</p>
+        <p>To improve reliability and product usability, the App may (when configured in the release build) send <strong>anonymous, aggregated feature-usage events</strong> (such as selected language, entry method without text content, or export format counts) alongside a random, app-scoped installation UUID and coarse technical metadata (app version, OS type/version, device class, and screen dimensions) over encrypted HTTPS to <strong>PostHog Cloud EU</strong> (<code>eu.i.posthog.com</code>, EU-hosted). No personal user profiles are created, device names and GeoIP lookups are excluded, Session Replay and advertising IDs are not used, and names, email addresses, employers, hourly rates, earnings, and shift notes are strictly stripped before any event is sent.</p>
+        <p><strong>Opt-out:</strong> You can disable anonymous usage analytics at any time in the App under <em>Settings → App &amp; Privacy → Anonymous Usage Analytics</em>.</p>
+
+        <h3>2. Permissions</h3>
+        <ul>
+          <li><strong>Haptics:</strong> Used solely to provide tactile vibrations when starting/stopping the timer.</li>
+          <li><strong>File Sharing/Storage:</strong> Used solely to generate, write, and share PDF/CSV exports and JSON backups on your device.</li>
+          <li><strong>Notifications:</strong> Optionally used on-device for local daily shift reminders.</li>
+        </ul>
+
+        <h3>3. Third-Party Services</h3>
+        <p>The App uses only <strong>PostHog Cloud EU</strong> for anonymous, personless product analytics with zero advertising networks, zero data brokers, and zero cross-app tracking.</p>
+
+        <h3>4. Contact Us</h3>
+        <p>If you have any questions, you can contact us via email: <a href="mailto:chopadamehul000@gmail.com" style="color: var(--action-blue-light); text-decoration: none;">chopadamehul000@gmail.com</a>.</p>
+      </div>
+    </main>
+
+    <footer>
+      <p>&copy; 2026 Arbeitszeit Rechner. Alle Rechte vorbehalten. / All rights reserved.</p>
+    </footer>
+  </div>
+
+  <script>
+    function switchLanguage(lang) {
+      // Toggle active classes on tab buttons
+      const buttons = document.querySelectorAll('.tab-btn');
+      buttons.forEach(btn => {
+        if (btn.getAttribute('onclick').includes(lang)) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      });
+
+      // Toggle active content
+      const contents = document.querySelectorAll('.policy-content');
+      contents.forEach(content => {
+        if (content.id === `policy-${lang}`) {
+          content.classList.add('active');
+        } else {
+          content.classList.remove('active');
+        }
+      });
+    }
+
+    // Auto detect browser language
+    window.addEventListener('DOMContentLoaded', () => {
+      const userLang = navigator.language || navigator.userLanguage;
+      if (userLang.startsWith('en')) {
+        switchLanguage('en');
+      } else {
+        switchLanguage('de');
+      }
+    });
+  </script>
+</body>
+</html>

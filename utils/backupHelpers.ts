@@ -32,6 +32,10 @@ interface BackupData {
     workingDays: number[];
     reminderEnabled?: boolean;
     reminderTime?: string;
+    analyticsEnabled?: boolean;
+    reportExportCount?: number;
+    reviewPromptCount?: number;
+    lastReviewPromptAt?: string | null;
   };
 }
 
@@ -66,6 +70,10 @@ export async function exportBackup(): Promise<void> {
       workingDays: settingsState.workingDays,
       reminderEnabled: settingsState.reminderEnabled,
       reminderTime: settingsState.reminderTime,
+      analyticsEnabled: settingsState.analyticsEnabled ?? true,
+      reportExportCount: settingsState.reportExportCount ?? 0,
+      reviewPromptCount: settingsState.reviewPromptCount ?? 0,
+      lastReviewPromptAt: settingsState.lastReviewPromptAt ?? null,
     },
   };
 
@@ -132,6 +140,16 @@ export async function importBackup(): Promise<boolean> {
       workingDays: backup.settingsStore.workingDays || [1, 2, 3, 4, 5],
       reminderEnabled: !!backup.settingsStore.reminderEnabled,
       reminderTime: backup.settingsStore.reminderTime || '20:00',
+      analyticsEnabled: backup.settingsStore.analyticsEnabled !== false,
+      reportExportCount:
+        typeof backup.settingsStore.reportExportCount === 'number'
+          ? backup.settingsStore.reportExportCount
+          : 0,
+      reviewPromptCount:
+        typeof backup.settingsStore.reviewPromptCount === 'number'
+          ? backup.settingsStore.reviewPromptCount
+          : 0,
+      lastReviewPromptAt: backup.settingsStore.lastReviewPromptAt ?? null,
     });
 
     return true;

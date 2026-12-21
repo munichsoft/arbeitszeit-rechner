@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Alert, Platform, KeyboardAvoidingView,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Alert, Platform, KeyboardAvoidingView, Share,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as StoreReview from 'expo-store-review';
 import { Colors } from '../../constants/colors';
 import { Spacing, Radius, Shadow } from '../../constants/spacing';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -14,6 +15,8 @@ import { useThemeColors } from '../../hooks/useThemeColors';
 import { exportCSV } from '../../utils/exportHelpers';
 import { exportBackup, importBackup } from '../../utils/backupHelpers';
 import { scheduleDailyReminder, requestNotificationPermissions } from '../../utils/notificationHelpers';
+import { syncAnalyticsOptIn, trackEvent } from '../../utils/analytics';
+import { buildShareAppPayload, PLAY_STORE_URL } from '../../utils/growthHelpers';
 import ProjectCard from '../../components/ProjectCard';
 import AddProjectModal from '../../components/AddProjectModal';
 import type { Language } from '../../utils/i18n';
@@ -75,10 +78,10 @@ export default function EinstellungenScreen() {
     theme, setTheme,
     userName, userEmail, hourlyRate, currencySymbol, weeklyTargetHours,
     timeFormat, pushNotifications, showEarnings, enableTimer, jobStartDate, workingDays,
-    reminderEnabled, reminderTime,
+    reminderEnabled, reminderTime, analyticsEnabled,
     setUserName, setUserEmail,
     setHourlyRate, setCurrencySymbol, setWeeklyTargetHours, setTimeFormat, setPushNotifications, setShowEarnings, setEnableTimer, setJobStartDate, setWorkingDays,
-    setReminderEnabled, setReminderTime,
+    setReminderEnabled, setReminderTime, setAnalyticsEnabled,
   } = useSettingsStore();
 
   const { entries, projects, getTotalHoursForProject } = useTimeStore();
@@ -140,6 +143,7 @@ export default function EinstellungenScreen() {
   const handleExportBackup = async () => {
     try {
       await exportBackup();
+      trackEvent('backup_exported');
     } catch {
       Alert.alert(
         language === 'de' ? 'Fehler' : 'Error',
@@ -163,6 +167,7 @@ export default function EinstellungenScreen() {
         return;
       }
     }
+    trackEvent('reminder_toggled', { enabled });
     setTimeout(() => {
       scheduleDailyReminder();
     }, 100);
@@ -190,6 +195,8 @@ export default function EinstellungenScreen() {
             try {
               const success = await importBackup();
               if (success) {
+                syncAnalyticsOptIn(useSettingsStore.getState().analyticsEnabled ?? true).catch(() => {});
+                trackEvent('backup_imported');
                 Alert.alert(t.backup_success_title, t.backup_success_msg);
               }
             } catch {
@@ -199,6 +206,22 @@ export default function EinstellungenScreen() {
         }
       ]
     );
+  };
+
+  const handleShareApp = async (): Promise<void> => {
+    try {
+      const storeLink = StoreReview.storeUrl() ?? (Platform.OS === 'android' ? PLAY_STORE_URL : null);
+      const payload = buildShareAppPayload(language, storeLink);
+      const result = await Share.share({
+        title: payload.title,
+        message: payload.message,
+      });
+      if (result.action === Share.sharedAction) {
+        trackEvent('app_shared', { source: 'settings' });
+      }
+    } catch {
+      // Ignore native share cancellation/errors gracefully
+    }
   };
 
   const cycleCurrency = () => {
@@ -521,6 +544,25 @@ export default function EinstellungenScreen() {
           />
         )}
 
+        {/* ── App & Privacy ─────────────────────────── */}
+        <Section title={t.app_share_section}>
+          <SettingsRow
+            icon="share-social-outline"
+            label={t.share_app}
+            sublabel={t.share_app_hint}
+            onPress={handleShareApp}
+          />
+          <View style={[styles.divider, { backgroundColor: C.cardBorder }]} />
+          <SettingsRow
+            icon="analytics-outline"
+            label={t.analytics_enabled}
+            sublabel={t.analytics_enabled_hint}
+            toggle
+            toggleValue={analyticsEnabled ?? true}
+            onToggle={setAnalyticsEnabled}
+          />
+        </Section>
+
                 {/* ── ArbZG Info ────────────────────────────── */}
         <Section title={t.arbzg_title}>
           <View style={[styles.arbzgInfo, { backgroundColor: C.surface }]}>
@@ -532,7 +574,12 @@ export default function EinstellungenScreen() {
         <View style={{ height: 100 }} />
       </ScrollView>
       </KeyboardAvoidingView>
-      <AddProjectModal visible={projectModalVisible} project={editProject} onClose={() => setProjectModalVisible(false)} />
+      <AddProjectModal
+        visible={projectModalVisible}
+        project={editProject}
+        onClose={() => setProjectModalVisible(false)}
+        onCreated={() => trackEvent('job_created', { source: 'settings' })}
+      />
     </SafeAreaView>
   );
 }

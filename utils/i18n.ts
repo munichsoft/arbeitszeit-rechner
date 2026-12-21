@@ -173,6 +173,11 @@ const de = {
   enable_timer: 'Schichttimer aktivieren',
   enable_timer_hint: 'Echtzeit-Timer zum Starten und Stoppen von Schichten',
   this_week_strip: 'Diese Woche',
+  app_share_section: 'App & Datenschutz',
+  share_app: 'App empfehlen',
+  share_app_hint: 'Arbeitszeit Rechner mit Kolleginnen und Kollegen teilen',
+  analytics_enabled: 'Anonyme Nutzungsanalyse',
+  analytics_enabled_hint: 'Hilft uns die App zu verbessern – niemals Schichtdaten oder Namen',
 
   // ── ArbZG warnings ───────────────────────────────────────────
   arbzg_daily: (h: number) => `Hinweis: ${h.toFixed(1)}h heute — gesetzliches Maximum von 10h überschritten (ArbZG §3).`,
@@ -354,6 +359,11 @@ const en = {
   enable_timer: 'Enable Shift Timer',
   enable_timer_hint: 'Real-time timer for clocking in and out of shifts',
   this_week_strip: 'This Week',
+  app_share_section: 'App & Privacy',
+  share_app: 'Share App',
+  share_app_hint: 'Recommend Arbeitszeit Rechner to colleagues',
+  analytics_enabled: 'Anonymous Usage Analytics',
+  analytics_enabled_hint: 'Helps improve the app — never sends shift data or personal info',
 
   // ── ArbZG warnings ───────────────────────────────────────────
   arbzg_daily: (h: number) => `Note: ${h.toFixed(1)}h today — legal maximum of 10h exceeded (ArbZG §3).`,

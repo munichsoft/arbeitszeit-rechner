@@ -7,6 +7,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { useTranslation } from '../hooks/useTranslation';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { formatTimeRange, formatDuration, formatEarnings, formatHHMMSS, elapsedSeconds } from '../utils/formatTime';
+import { notifyShiftCompletedReview } from '../utils/storeReview';
 import { format } from 'date-fns';
 
 interface TimeEntryCardProps {
@@ -88,7 +89,13 @@ export default function TimeEntryCard({ entry, onPress, onResume, compact = fals
                 <Text style={[styles.earnings, { color: C.onSurface }]}>{entry.billable ? earnings : '—'}</Text>
               )}
               <TouchableOpacity
-                onPress={() => isActive ? stopTimer() : onResume?.()}
+                onPress={() => {
+                  if (isActive) {
+                    notifyShiftCompletedReview(stopTimer());
+                  } else {
+                    onResume?.();
+                  }
+                }}
                 style={[styles.actionBtn, { backgroundColor: isActive ? C.errorContainer : C.surfaceContainerLow }]}
                 hitSlop={12}
               >

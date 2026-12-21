@@ -39,7 +39,8 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-localization"
     ],
     "scheme": "arbeitszeit-rechner",
     "extra": {

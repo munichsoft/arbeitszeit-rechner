@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import type React from 'react';
+import { useEffect, useRef } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +13,7 @@ import {
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
 import { scheduleDailyReminder } from '../utils/notificationHelpers';
+import { initAnalytics, trackEvent } from '../utils/analytics';
 
 import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -28,19 +30,61 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export default function RootLayout() {
+export default function RootLayout(): React.JSX.Element | null {
   const [fontsLoaded, fontError] = useFonts({
     Outfit_400Regular,
     Outfit_500Medium,
     Outfit_600SemiBold,
     Outfit_700Bold,
   });
+  const hasTrackedAppOpenRef = useRef(false);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
       SplashScreen.hideAsync();
       scheduleDailyReminder().catch(err => console.error('Failed to schedule daily reminder on startup:', err));
     }
+  }, [fontsLoaded, fontError]);
+
+  useEffect(() => {
+    if ((!fontsLoaded && !fontError) || hasTrackedAppOpenRef.current) return;
+
+    const trackStartup = (): void => {
+      if (hasTrackedAppOpenRef.current) return;
+      hasTrackedAppOpenRef.current = true;
+      const settings = useSettingsStore.getState();
+      const { projects } = useTimeStore.getState();
+      const optedIn = settings.analyticsEnabled ?? true;
+
+      initAnalytics(optedIn)
+        .then(() => {
+          trackEvent('app_opened', {
+            language: settings.language,
+            theme: settings.theme,
+            enable_timer: settings.enableTimer,
+            reminder_enabled: settings.reminderEnabled,
+            project_count: projects.length,
+          });
+        })
+        .catch(() => {});
+    };
+
+    if (useSettingsStore.persist.hasHydrated() && useTimeStore.persist.hasHydrated()) {
+      trackStartup();
+      return;
+    }
+
+    const unsubSettings = useSettingsStore.persist.onFinishHydration(() => {
+      if (useTimeStore.persist.hasHydrated()) trackStartup();
+    });
+    const unsubTime = useTimeStore.persist.onFinishHydration(() => {
+      if (useSettingsStore.persist.hasHydrated()) trackStartup();
+    });
+
+    return () => {
+      unsubSettings();
+      unsubTime();
+    };
   }, [fontsLoaded, fontError]);
 
   // Cleanup: kill orphaned timer if timer feature is disabled + one-time ghost entry migration.
